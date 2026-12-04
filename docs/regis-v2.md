@@ -94,7 +94,7 @@ Every numbered drawing has the same fourteen attributes. The hover look and the 
 | Pressed look | Another drawing to draw in its place while a button or a contact is pressed on it | None |
 | Layer | Which of the four layers a top-level drawing is drawn in, 0 to 3; a child is in its top-level ancestor's layer | 1 |
 | Alternative look | Another drawing to draw in its place while the receiver forces the alternative look | None |
-| Frame list | 1 to 16 drawings, of which the one numbered by the frame in force is drawn in its place | None |
+| Frame list | 1 to 256 drawings, of which the one numbered by the frame in force is drawn in its place | None |
 | Paint rate | How fast the receiver paints it, in hundreds of work units a second; 0 paints it at once | None: the receiver's default paint rate if it has one, else at once |
 | Label | What a screen reader speaks for it: one short line of plain text, never drawn | None |
 
@@ -232,7 +232,7 @@ The receiver can set, for any committed numbered drawing, an animation state (`T
 | Position, x and y, signed 16-bit, relative to the parent | `X` and `Y` |
 | Layer, 0 to 3 | `G` |
 | Order, −128 to 127 | The depth, `L` |
-| Frame, 0 to 15 | — it chooses the entry of the frame list |
+| Frame, 0 to 255 | — it chooses the entry of the frame list |
 | Forced look: none, hover, pressed or alternative | — it chooses a look whatever the pointer does |
 
 - **The picture is, pixel for pixel and in the pick record, that of a scene committed with those values.** It is made by damage repaint under the repaint budget.
@@ -295,7 +295,7 @@ Beside the repaint budget, a receiver holds a page to these (`regis::limits`), s
 | --- | --- |
 | `LAYERS` | 4 |
 | `MAX_CYCLING_OBJECTS` | 16 drawings cycling their frames at once |
-| `MAX_OBJECT_FRAMES` | 16 entries in a frame list |
+| `MAX_FRAME_ENTRIES` | 256 entries in a frame list: as many as the one-byte frame number names; the list is held at its length against the records cap |
 | `MAX_ANIMATION_PIXELS_PER_TICK` | 192,000 pixels repainted for animation in one tick: half a picture |
 | `ANIMATION_WORK_PER_TICK` | 3,333,333 work units a tick: a sixtieth of the repaint budget's second, taken from it |
 | `PAINT_RATE_UNIT` | 100 work units a second for each unit of `T` |
@@ -409,7 +409,7 @@ This section fixes the syntax of `D`. It follows v1 conventions: options in pare
 | `C` | Clip rectangle | `C(X<int>,Y<int>,W<int>,H<int>)`, or `C0` for none | None |
 | `G` | Layer (group) | 0 to 3 | 1 |
 | `N` | Alternative look | Drawing number, or 0 for none | 0 |
-| `F` | Frame list | `F(<n>,<n>,…)`: 1 to 16 drawing numbers from 1 to 65,535, with commas between; or `F0` for none | None |
+| `F` | Frame list | `F(<n>,<n>,…)`: 1 to 256 drawing numbers from 1 to 65,535, with commas between; or `F0` for none | None |
 | `T` | Paint rate (time) | 0 to 32,767 | None (unset) |
 | `U` | Label (utterance) | A quoted string, as v1 quotes one (`'…'` or `"…"`, the quote doubled inside): at most 64 bytes of plain text, or `''` for none | None |
 
@@ -418,7 +418,7 @@ This section fixes the syntax of `D`. It follows v1 conventions: options in pare
 - Attributes not named in an `S` are left unchanged.
 - The letters were chosen among those `D` had left: `G` for group, since `L` is the depth; `N` for the alternative look, since `A` is the pressed look; `T` for time; `U` for the label, what a screen reader utters, since `L` is the depth.
 - **Labels and titles are plain text** of at most 64 bytes (`MAX_LABEL_BYTES` and `MAX_TITLE_BYTES` in `regis::limits`): the bytes a v1 quoted string keeps (printable ASCII and 10/0 to 15/15; the lexer drops other control characters and 8/0 to 9/15 as v1 does in any string), read as ISO/IEC 8859-1, with no backspace, tab, line feed or carriage return. A longer one, or one holding those four, is malformed and fails the batch with code 7, as does a string after any other letter. Text in other scripts waits for the Unicode text runs of DEC-6638 item 5.
-- Out of range, a value is malformed and fails the batch with code 7: a label or title as above, a layer above 3, a rate above 32,767 or below 0, a reference above 65,535, `F` with any number but 0, an empty `F()`, a frame of 0 or above 65,535, a seventeenth frame, or anything in `F(…)` but numbers and commas.
+- Out of range, a value is malformed and fails the batch with code 7: a label or title as above, a layer above 3, a rate above 32,767 or below 0, a reference above 65,535, `F` with any number but 0, an empty `F()`, a frame of 0 or above 65,535, a 257th frame, or anything in `F(…)` but numbers and commas.
 
 ### Failed commits
 
@@ -464,7 +464,7 @@ Starting values, to be confirmed by measurement. They are derived from the platf
 | Cap | Value | Reasoning |
 | --- | --- | --- |
 | Drawings | 65,535 | Fixed by the number range |
-| Drawings' records | 4 MB, each drawing charged the memory its record holds (273 bytes on a 64-bit target, 144 more once it has a label or a frame list): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
+| Drawings' records | 4 MB, each drawing charged the memory its record holds (281 bytes on a 64-bit target, 120 more once it has a label or a frame list, and a frame list's entries at their length): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
 | Stored contents | 4 MB | About 25 times the largest measured painting |
 | Staged operations | 8 MB | Sending a whole scene at once is one commit holding: the contents plus up to about 3.4 MB of wrappers and attributes (65,535 drawings at roughly 50 bytes each) |
 | Chain depth | 16 | Parent and source links counted together: the nesting reached while drawing. Matches v1 macrograph nesting |

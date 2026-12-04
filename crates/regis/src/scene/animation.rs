@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use super::Scene;
 use super::paint::Walk;
 use super::stage::{Contents, Drawing, Stage};
-use crate::limits::{LAYERS, MAX_DRAWING_DEPTH, MAX_OBJECT_FRAMES, MAX_PAINT_RATE, PAINT_RATE_UNIT, TICKS_PER_SECOND};
+use crate::limits::{LAYERS, MAX_DRAWING_DEPTH, MAX_PAINT_RATE, PAINT_RATE_UNIT, TICKS_PER_SECOND};
 use crate::machine::Attribute;
 use crate::surface::Bounds;
 
@@ -77,7 +77,7 @@ pub struct AnimationState {
     /// The order within the layer, or within the parent, in place of the
     /// depth attribute `L`; `None` for the drawing's own.
     pub order: Option<i8>,
-    /// The frame in force, 0 to 15: which entry of the drawing's frame
+    /// The frame in force, 0 to 255: which entry of the drawing's frame
     /// list `F(...)` is painted in its place. An entry beyond the list is
     /// its last; a drawing with no frame list ignores it.
     pub frame: u8,
@@ -90,8 +90,6 @@ impl AnimationState {
     fn bounded(mut self) -> Self {
         let top = LAYERS.saturating_sub(1);
         self.layer = self.layer.map(|layer| layer.min(top));
-        let last = u8::try_from(MAX_OBJECT_FRAMES.saturating_sub(1)).unwrap_or(u8::MAX);
-        self.frame = self.frame.min(last);
         self
     }
 }
@@ -364,7 +362,7 @@ impl Scene {
 
     /// Notes what a `D` operation of the open batch writes over in the
     /// animation state; it is forgotten if the batch's commit succeeds.
-    pub(super) fn note_written(&mut self, drawing: u16, attribute: Attribute) {
+    pub(super) fn note_written(&mut self, drawing: u16, attribute: &Attribute) {
         if !self.animation.contains_key(&drawing) {
             return;
         }

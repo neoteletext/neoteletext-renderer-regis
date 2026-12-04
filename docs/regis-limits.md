@@ -44,8 +44,8 @@ Constants in `crates/regis/src/limits.rs`.
 |---|---|
 | Drawing numbers | 1 to 65,535 |
 | All drawings' contents together | 4 MB |
-| All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (273 bytes on a 64-bit target) and 144 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`) | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
-| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,260,708 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
+| All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (281 bytes on a 64-bit target), 120 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`), and a frame list's entries at their length | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
+| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,261,764 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
 | Bytes waiting for one commit | 8 MB |
 | Nesting through parents, sources, looks and frames | 16 |
 | Work of one repaint | 100,000,000 units |
@@ -61,7 +61,7 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | Limit | Value | What happens past it |
 |---|---|---|
 | Layers (`LAYERS`) | 4 | A `G` above 3 is malformed: the commit fails with code 7 |
-| Entries in a frame list (`MAX_OBJECT_FRAMES`) | 16 | A seventeenth is malformed: the commit fails with code 7 |
+| Entries in a frame list (`MAX_FRAME_ENTRIES`) | 256, as many as the one-byte frame number can name (16 before 4 December 2026, DEC-7745); held at its length against the records cap | A 257th is malformed: the commit fails with code 7 |
 | Paint rate (`MAX_PAINT_RATE`) | 32,767, each unit 100 work units a second (`PAINT_RATE_UNIT`) | A greater rate is malformed: the commit fails with code 7 |
 | A drawing's label, `U` (`MAX_LABEL_BYTES`), and a picture's title, `D(T'...')` (`MAX_TITLE_BYTES`) | 64 bytes each, plain text | Longer, or holding a backspace, tab, line feed or carriage return: malformed, the commit fails with code 7 |
 | Default paint rate (`Terminal::set_default_paint_rate`) | 0 for none, else 1 to 32,767 (`MAX_PAINT_RATE`) | A greater rate is taken as 32,767 |

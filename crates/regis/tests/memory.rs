@@ -6,8 +6,9 @@
 use std::fmt::Write as _;
 
 use regis::limits::{
-    ANIMATED_ENTRY_BYTES, DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES, MAX_DRAWING_CONTENT_BYTES,
-    MAX_DRAWING_RECORD_BYTES, MAX_HELD_BYTES, MAX_MACROGRAPH_BYTES, MOST_DRAWINGS_HELD,
+    ALLOCATION_OVERHEAD_BYTES, ANIMATED_ENTRY_BYTES, DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES,
+    MAX_DRAWING_CONTENT_BYTES, MAX_DRAWING_RECORD_BYTES, MAX_FRAME_ENTRIES, MAX_HELD_BYTES, MAX_MACROGRAPH_BYTES,
+    MOST_DRAWINGS_HELD,
 };
 use regis::{AnimationState, CommitError, Event, Screen, Terminal, Validator};
 
@@ -78,14 +79,16 @@ fn deleting_drawings_gives_their_records_back() {
 }
 
 #[test]
-fn a_label_or_a_frame_list_is_charged_once_given() {
-    let fits = MAX_DRAWING_RECORD_BYTES / (DRAWING_RECORD_BYTES + DRAWING_EXTRAS_BYTES);
+fn a_label_or_a_frame_list_is_charged_once_given_and_a_frame_list_at_its_length() {
+    // A one-entry frame list: the extras' allocation and the entry's.
+    let with_frames = DRAWING_RECORD_BYTES + DRAWING_EXTRAS_BYTES + ALLOCATION_OVERHEAD_BYTES + size_of::<u16>();
+    let fits = MAX_DRAWING_RECORD_BYTES / with_frames;
     let mut validator = Validator::new();
     let events = feed(&mut validator, &format!("{}C)", drawings(1, fits, "(U'a',F(65000))")));
     assert_eq!(events, [Event::Committed(1)]);
     assert_eq!(validator.label(fits.try_into().unwrap()).as_deref(), Some("a"));
     let mut validator = Validator::new();
-    let events = feed(&mut validator, &format!("{}C)", drawings(1, fits + 1, "(U'a')")));
+    let events = feed(&mut validator, &format!("{}C)", drawings(1, fits + 1, "(F(65000))")));
     assert_eq!(failure(&events), Some((CommitError::Drawings, u16::try_from(fits + 1).unwrap())));
     // A label removed gives its memory back.
     let mut validator = Validator::new();
@@ -94,6 +97,14 @@ fn a_label_or_a_frame_list_is_charged_once_given() {
     assert_eq!(feed(&mut validator, "D(S1(U''),C)"), [Event::Committed(2)]);
     assert_eq!(validator.label(1), None);
     assert!(validator.held_bytes() + 2 * DRAWING_EXTRAS_BYTES <= labelled);
+    // The longest frame list is held at its length, in both scenes.
+    let mut validator = Validator::new();
+    assert_eq!(feed(&mut validator, "D(S1(F(2)),C)"), [Event::Committed(1)]);
+    let short = validator.held_bytes();
+    let list: Vec<String> = (2..2 + MAX_FRAME_ENTRIES).map(|number| number.to_string()).collect();
+    assert_eq!(feed(&mut validator, &format!("D(S1(F({})),C)", list.join(","))), [Event::Committed(2)]);
+    let long = validator.held_bytes();
+    assert!(long >= short + 2 * (MAX_FRAME_ENTRIES - 1) * size_of::<u16>(), "{long} against {short}");
 }
 
 #[test]

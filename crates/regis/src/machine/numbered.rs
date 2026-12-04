@@ -4,12 +4,14 @@
 //! The interpreter only reads the operations here and queues them; the
 //! scene (`crate::scene`) carries them out.
 
+use alloc::boxed::Box;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use super::Machine;
 use super::frames::Context;
 use crate::lexer::Token;
-use crate::limits::{LAYERS, MAX_DRAWING_NUMBER, MAX_LABEL_BYTES, MAX_OBJECT_FRAMES, MAX_PAINT_RATE, MAX_TITLE_BYTES};
+use crate::limits::{LAYERS, MAX_DRAWING_NUMBER, MAX_FRAME_ENTRIES, MAX_LABEL_BYTES, MAX_PAINT_RATE, MAX_TITLE_BYTES};
 use crate::number::Number;
 
 /// A clip rectangle, relative to its drawing's origin.
@@ -23,32 +25,32 @@ pub(crate) struct Clip {
 
 /// A drawing's frame list, `F(...)`: the drawings of which one is painted
 /// in its place, chosen by the frame in force (animation.md, ANIM-10).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// It is held at its length, and charged so (`DRAWING_EXTRAS_BYTES` and
+/// [`Frames::held_bytes`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Frames {
-    numbers: [u16; MAX_OBJECT_FRAMES],
-    count: usize,
+    numbers: Box<[u16]>,
 }
 
 impl Frames {
     /// The entries, in order; none when the drawing has no frame list.
     pub(crate) fn entries(&self) -> &[u16] {
-        self.numbers.get(..self.count).unwrap_or(&[])
+        &self.numbers
     }
 
-    /// The entry a frame number names: an entry beyond the list is its
-    /// last (ANIM-10). `None` without a list.
-    pub(crate) fn entry(&self, frame: u8) -> Option<u16> {
-        let entries = self.entries();
-        entries.get(usize::from(frame)).or(entries.last()).copied()
+    /// The memory its entries hold: none for no list.
+    pub(crate) fn held_bytes(&self) -> usize {
+        match self.numbers.len() {
+            0 => 0,
+            entries => crate::limits::held_allocation(entries.saturating_mul(size_of::<u16>())),
+        }
     }
+}
 
-    /// Adds an entry; false, and nothing added, when the list is full.
-    fn push(&mut self, number: u16) -> bool {
-        let Some(slot) = self.numbers.get_mut(self.count) else { return false };
-        *slot = number;
-        self.count = self.count.saturating_add(1);
-        true
-    }
+/// The entry of a frame list a frame number names: an entry beyond the
+/// list is its last (ANIM-10). `None` without a list.
+pub(crate) fn frame_entry(entries: &[u16], frame: u8) -> Option<u16> {
+    entries.get(usize::from(frame)).or(entries.last()).copied()
 }
 
 /// The longest text a [`Line`] holds: a label or a title, which share one
@@ -101,7 +103,7 @@ impl Line {
 }
 
 /// One attribute of a numbered drawing, as `D(S n(...))` sets it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Attribute {
     X(i32),
     Y(i32),
@@ -130,10 +132,10 @@ pub(crate) enum Attribute {
 }
 
 /// One `D` operation, in the order read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[allow(
     clippy::large_enum_variant,
-    reason = "a frame list is 34 bytes and a label 72; operations are read and dropped one batch at a time"
+    reason = "a label is 72 bytes; operations are read and dropped one batch at a time"
 )]
 pub(crate) enum Operation {
     /// `D(B n)`: the contents of drawing `n` follow; `None` when the
@@ -175,7 +177,7 @@ enum Alone {
 }
 
 /// What has been read of the `D` command in progress.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Numbered {
     /// Its parenthesis is open.
     open: bool,
@@ -191,8 +193,8 @@ pub(crate) struct Numbered {
     target: u16,
     /// The clip rectangle being read: x, y, width, height.
     clip: [i32; 4],
-    /// The frame list being read.
-    frames: Frames,
+    /// The frame list being read: at most [`MAX_FRAME_ENTRIES`].
+    pub(super) frames: Vec<u16>,
 }
 
 /// A drawing number: 1 to 65,535.
@@ -398,7 +400,7 @@ impl Machine {
                 self.syntax.open(Context::DrawingClip);
             }
             Token::Open if self.syntax.option_letter() == b'F' => {
-                self.numbered.frames = Frames::default();
+                self.numbered.frames = Vec::new();
                 self.syntax.open(Context::DrawingFrames);
             }
             Token::Open => {
@@ -413,11 +415,12 @@ impl Machine {
     pub(super) fn drawing_frames(&mut self, token: &Token) {
         match *token {
             Token::Number(number) => {
-                // A frame is a drawing, never "none"; a seventeenth is
-                // one more than a list holds (ANIM-10).
-                let added = drawing_number(number).is_some_and(|drawing| self.numbered.frames.push(drawing));
-                if !added {
-                    self.malformed_drawing();
+                // A frame is a drawing, never "none"; an entry no frame
+                // number can name is one more than a list holds.
+                let frames = &mut self.numbered.frames;
+                match drawing_number(number) {
+                    Some(drawing) if frames.len() < MAX_FRAME_ENTRIES => frames.push(drawing),
+                    _ => self.malformed_drawing(),
                 }
             }
             Token::Comma => {}
@@ -432,11 +435,13 @@ impl Machine {
     /// `)` of `F(...)`.
     pub(super) fn close_drawing_frames(&mut self) {
         self.syntax.set_option_letter(0);
-        let frames = self.numbered.frames;
-        // `F()` names no frame: a list has 1 to 16, and none is `F0`.
-        if frames.entries().is_empty() {
+        let frames = core::mem::take(&mut self.numbered.frames);
+        // `F()` names no frame: a list has at least one entry, and none is
+        // `F0`.
+        if frames.is_empty() {
             self.malformed_drawing();
         } else {
+            let frames = Frames { numbers: frames.into_boxed_slice() };
             self.operations.push(Operation::Set(self.numbered.target, Attribute::Frames(frames)));
         }
     }

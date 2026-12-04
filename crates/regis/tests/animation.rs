@@ -7,7 +7,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use regis::limits::MAX_REBUILD_WORK;
+use regis::limits::{MAX_FRAME_ENTRIES, MAX_REBUILD_WORK};
 use regis::{AnimationState, CommittedDrawing, Event, ForcedLook, Picture, Rectangle, Screen, Terminal, Validator};
 
 /// A terminal fed `input` as ReGIS commands, its screen and the events.
@@ -59,6 +59,7 @@ fn each_attribute_is_read_at_its_bounds_in_either_case() {
         "D(S1(F(2)),C)",
         "D(S1(f(2,3)),C)",
         "D(S1(F(2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17)),C)",
+        "D(S1(F(2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18)),C)",
         "D(S1(T0),C)",
         "D(S1(T32767),C)",
         "D(S1(t50),C)",
@@ -80,7 +81,6 @@ fn a_malformed_attribute_fails_the_batch_with_code_7() {
         "D(S1(F()),C)",
         "D(S1(F(0)),C)",
         "D(S1(F(65536)),C)",
-        "D(S1(F(2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18)),C)",
         "D(S1(F(X2)),C)",
         "D(S1(F((2))),C)",
         "D(S1(T32768),C)",
@@ -90,6 +90,40 @@ fn a_malformed_attribute_fails_the_batch_with_code_7() {
         let (_, _, events) = fed(&format!("{bad};D(C)"));
         assert_eq!(failure(&events), Some((7, 1)), "{bad}");
     }
+}
+
+#[test]
+fn a_frame_list_holds_as_many_entries_as_a_frame_number_can_name() {
+    // The frame in force is one byte (ANIM-6), so a list of 256 entries is
+    // the longest whose every entry can be named; one more is malformed.
+    let list = |length: u16| (2..2 + length).map(|number| number.to_string()).collect::<Vec<_>>().join(",");
+    let longest = u16::try_from(MAX_FRAME_ENTRIES).unwrap();
+    let (_, _, events) = fed(&format!("D(S1(F({})),C)", list(longest)));
+    assert_eq!(events, [Event::Committed(1)]);
+    let (_, _, events) = fed(&format!("D(S1(F({}));D(C)", list(longest + 1)));
+    assert_eq!(failure(&events), Some((7, 1)));
+}
+
+#[test]
+fn a_frame_past_the_sixteenth_is_painted_in_the_drawings_place() {
+    // Drawing 1 has a frame list of 20 hidden drawings, each a square of
+    // its own colour; frame 19 paints the twentieth.
+    let mut stream = String::new();
+    for number in 2..=21_u16 {
+        let colour = number % 14 + 1;
+        write!(stream, "D(B{number}){}D(E)", square(u8::try_from(colour).unwrap())).unwrap();
+    }
+    let hidden: Vec<String> = (2..=21).map(|number| format!("S{number}(V0)")).collect();
+    let frames: Vec<String> = (2..=21).map(|number: u16| number.to_string()).collect();
+    write!(stream, "D({},S1(X100,Y100,F({})),C)", hidden.join(","), frames.join(",")).unwrap();
+    let (mut terminal, screen, events) = fed(&stream);
+    assert_eq!(events, [Event::Committed(1)]);
+    assert!(terminal.set_animation(1, AnimationState { frame: 19, ..NONE }));
+    assert_eq!(terminal.animation(1).map(|state| state.frame), Some(19));
+    assert_eq!(pixel(&composed(&mut terminal, &screen), 110, 110), 21 % 14 + 1);
+    // A frame beyond the list is its last.
+    assert!(terminal.set_animation(1, AnimationState { frame: 200, ..NONE }));
+    assert_eq!(pixel(&composed(&mut terminal, &screen), 110, 110), 21 % 14 + 1);
 }
 
 #[test]

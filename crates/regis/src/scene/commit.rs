@@ -30,8 +30,7 @@ fn nested(stage: &Stage, number: u16) -> Vec<u16> {
     let mut nested = stage.children(number);
     if let Some(drawing) = stage.get(number) {
         let named = [drawing.source, drawing.hover, drawing.pressed, drawing.alternative];
-        let frames = drawing.frames();
-        let named = named.into_iter().chain(frames.entries().iter().copied());
+        let named = named.into_iter().chain(drawing.frames().iter().copied());
         nested.extend(named.filter(|other| stage.get(*other).is_some()));
     }
     nested
@@ -204,15 +203,16 @@ impl Scene {
         }
         let Some(depth) = depth.checked_sub(1) else { return Err((CommitError::Depth, number)) };
         let Some(drawing) = self.staged.get(number) else { return Ok(0) };
-        let (source, frames) = (drawing.source, drawing.frames());
+        let source = drawing.source;
         let looks = [drawing.hover, drawing.pressed, drawing.alternative];
+        let frames: Vec<u16> = drawing.frames().to_vec();
         let mut shown = match source {
             0 => self.contents_work(number)?,
             // A source that does not exist draws nothing.
             source if self.staged.get(source).is_none() => 0,
             source => self.cost(source, costs, depth, shown_by)?,
         };
-        for look in looks.into_iter().chain(frames.entries().iter().copied()) {
+        for look in looks.into_iter().chain(frames) {
             // A look that does not exist leaves the ordinary look, and a
             // frame that does not exist draws nothing.
             if self.staged.get(look).is_some() {

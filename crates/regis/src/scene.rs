@@ -288,10 +288,14 @@ impl Scene {
                     self.fail(base, error, drawing);
                 }
             }
-            Operation::Set(drawing, attribute) => match self.staged.set(drawing, attribute) {
-                Ok(()) => self.note_written(drawing, attribute),
-                Err(error) => self.fail(base, error, drawing),
-            },
+            Operation::Set(drawing, attribute) => {
+                // A batch that fails forgets what it wrote over, so the note
+                // may come first.
+                self.note_written(drawing, &attribute);
+                if let Err(error) = self.staged.set(drawing, attribute) {
+                    self.fail(base, error, drawing);
+                }
+            }
             Operation::Delete(drawing) => {
                 self.staged.delete(drawing);
                 self.note_deleted();

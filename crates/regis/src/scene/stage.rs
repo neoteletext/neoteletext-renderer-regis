@@ -72,7 +72,7 @@ pub(crate) struct Drawing {
 }
 
 /// The attributes of a drawing too large to keep in every record.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Extras {
     /// The drawings of which the one the frame in force names is painted
     /// in its place (ANIM-10).
@@ -89,15 +89,22 @@ impl Drawing {
         self.rate.unwrap_or(default_rate)
     }
 
-    /// Its frame list; empty when it has none.
-    pub(super) fn frames(&self) -> Frames {
-        self.extras.as_ref().map(|extras| extras.frames).unwrap_or_default()
+    /// Its frame list's entries; none when it has no list.
+    pub(super) fn frames(&self) -> &[u16] {
+        self.extras.as_ref().map_or(&[], |extras| extras.frames.entries())
     }
 
     /// Its label; `None` when it has none.
     pub(super) fn label(&self) -> Option<&Line> {
         self.extras.as_ref().map(|extras| &extras.label)
     }
+}
+
+/// The memory a drawing's frame list and label hold, as the records cap
+/// charges it: the allocation that holds them and the frame list's
+/// entries, none without either.
+fn extras_bytes(extras: Option<&Extras>) -> usize {
+    extras.map_or(0, |extras| DRAWING_EXTRAS_BYTES.saturating_add(extras.frames.held_bytes()))
 }
 
 impl Drawing {
@@ -137,8 +144,8 @@ pub(super) struct Stage {
     children: BTreeSet<(u16, u16)>,
     /// Bytes of contents held.
     bytes: usize,
-    /// The memory the records hold, as [`DRAWING_RECORD_BYTES`] and
-    /// [`DRAWING_EXTRAS_BYTES`] charge it; held to
+    /// The memory the records hold, as [`DRAWING_RECORD_BYTES`],
+    /// [`DRAWING_EXTRAS_BYTES`] and the frame lists' entries charge it; held to
     /// [`MAX_DRAWING_RECORD_BYTES`] (SOLVEDSECURITYISSUES 015).
     records: usize,
     /// The contents of every drawing that has none: one allocation shared.
@@ -257,10 +264,8 @@ impl Stage {
     /// with nothing changed, when the records would pass their cap.
     pub(super) fn set(&mut self, number: u16, attribute: Attribute) -> Result<(), CommitError> {
         self.create(number)?;
-        let had_extras = self.get(number).is_some_and(|drawing| drawing.extras.is_some());
-        let wants_extras = matches!(attribute, Attribute::Frames(_) | Attribute::Label(_));
-        if wants_extras && !had_extras {
-            self.charge(DRAWING_EXTRAS_BYTES)?;
+        if matches!(attribute, Attribute::Frames(_) | Attribute::Label(_)) {
+            return self.set_extra(number, attribute);
         }
         let Some(drawing) = self.drawings.get_mut(&number) else { return Ok(()) };
         match attribute {
@@ -275,21 +280,38 @@ impl Stage {
             Attribute::Clip(clip) => drawing.clip = clip,
             Attribute::Layer(layer) => drawing.layer = layer,
             Attribute::Alternative(alternative) => drawing.alternative = alternative,
-            Attribute::Frames(frames) => drawing.extras.get_or_insert_default().frames = frames,
             Attribute::Rate(rate) => drawing.rate = Some(rate),
-            Attribute::Label(label) => drawing.extras.get_or_insert_default().label = label,
             Attribute::Parent(parent) => {
                 let old = core::mem::replace(&mut drawing.parent, parent);
                 self.children.remove(&(old, number));
                 self.children.insert((parent, number));
             }
+            Attribute::Frames(_) | Attribute::Label(_) => {}
         }
-        // A frame list and a label both removed give the memory back.
-        if let Some(drawing) = self.drawings.get_mut(&number)
-            && drawing.extras.as_deref().is_some_and(|extras| *extras == Extras::default())
-        {
-            drawing.extras = None;
-            self.records = self.records.saturating_sub(DRAWING_EXTRAS_BYTES);
+        Ok(())
+    }
+
+    /// Sets a frame list or a label, charging the records what the
+    /// drawing's extras then hold at their length. Refused, with nothing
+    /// changed, when the records would pass their cap; a frame list and a
+    /// label both removed give the memory back.
+    fn set_extra(&mut self, number: u16, attribute: Attribute) -> Result<(), CommitError> {
+        let Some(drawing) = self.drawings.get(&number) else { return Ok(()) };
+        let mut extras = drawing.extras.as_deref().cloned().unwrap_or_default();
+        match attribute {
+            Attribute::Frames(frames) => extras.frames = frames,
+            Attribute::Label(label) => extras.label = label,
+            _ => return Ok(()),
+        }
+        let before = extras_bytes(drawing.extras.as_deref());
+        let extras = (extras != Extras::default()).then(|| Box::new(extras));
+        let after = extras_bytes(extras.as_deref());
+        match after.checked_sub(before) {
+            Some(more) => self.charge(more)?,
+            None => self.records = self.records.saturating_sub(before.saturating_sub(after)),
+        }
+        if let Some(drawing) = self.drawings.get_mut(&number) {
+            drawing.extras = extras;
         }
         Ok(())
     }
@@ -320,7 +342,7 @@ impl Stage {
             // that name each other in a ring end the walk.
             let Some(drawing) = self.drawings.remove(&next) else { continue };
             self.bytes = self.bytes.saturating_sub(drawing.contents.len());
-            let extras = if drawing.extras.is_some() { DRAWING_EXTRAS_BYTES } else { 0 };
+            let extras = extras_bytes(drawing.extras.as_deref());
             self.records = self.records.saturating_sub(DRAWING_RECORD_BYTES.saturating_add(extras));
             self.children.remove(&(drawing.parent, next));
             doomed.extend(self.children.range((next, u16::MIN)..=(next, u16::MAX)).map(|(_, child)| *child));

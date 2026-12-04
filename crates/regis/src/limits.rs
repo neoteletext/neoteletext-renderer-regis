@@ -110,8 +110,9 @@ pub const DRAWING_RECORD_BYTES: usize = held_allocation(size_of::<crate::scene::
     .saturating_add(ordered_map_entry_bytes(size_of::<u16>(), size_of::<usize>()))
     .saturating_add(ordered_map_entry_bytes(size_of::<(u16, u16)>(), 0))
     .saturating_add(held_allocation(CONTENTS_HEADER_BYTES));
-/// The memory a drawing's frame list and label hold, kept apart from its
-/// record and only once one of them is given.
+/// The memory the allocation that holds a drawing's frame list and label
+/// holds, kept apart from its record and only once one of them is given;
+/// the frame list's entries are charged besides, at their length.
 pub const DRAWING_EXTRAS_BYTES: usize = held_allocation(size_of::<crate::scene::Extras>());
 /// The most numbered drawings one scene can hold at once: as many records
 /// as [`MAX_DRAWING_RECORD_BYTES`] pays for.
@@ -175,13 +176,14 @@ pub(crate) const fn ordered_map_root_bytes(key: usize, value: usize) -> usize {
 /// progress and the macrograph bodies grown by doubling (twice
 /// [`MAX_MACROGRAPH_BYTES`] each), a polygon fill's vertices grown by
 /// doubling, a quoted string and an extent kept by the lexer (each held
-/// twice, as read and as a token), the events and replies of one feeding
-/// call, and `SMALL_STACK_ENTRIES` entries of the small stacks, each
+/// twice, as read and as a token), a frame list being read, the events
+/// and replies of one feeding call, and `SMALL_STACK_ENTRIES` entries of the small stacks, each
 /// entry at most `SMALL_STACK_ENTRY_BYTES`.
 pub const INTERPRETER_HEAP_BYTES: usize = (4 * MAX_MACROGRAPH_BYTES + MACROGRAPHS * ALLOCATION_OVERHEAD_BYTES)
     .saturating_add(held_allocation(2 * MAX_FILL_VERTICES * size_of::<crate::geometry::Point>()))
     .saturating_add(2 * held_allocation(2 * MAX_STRING_BYTES))
     .saturating_add(2 * held_allocation(2 * MAX_EXTENT_BYTES))
+    .saturating_add(held_allocation(MAX_FRAME_ENTRIES * size_of::<u16>()))
     .saturating_add(held_allocation(MAX_EVENTS * size_of::<crate::Event>()))
     .saturating_add(MAX_REPLY_BYTES.saturating_add(MAX_EVENTS * ALLOCATION_OVERHEAD_BYTES))
     .saturating_add(SMALL_STACK_ENTRIES * held_allocation(SMALL_STACK_ENTRY_BYTES));
@@ -243,9 +245,14 @@ pub const DEFAULT_LAYER: u8 = 1;
 /// (ANIM-14, ANIM-16). The renderer keeps no clock and cycles nothing: the
 /// receiver that sets each drawing's frame holds a page to this.
 pub const MAX_CYCLING_OBJECTS: usize = 16;
-/// The entries of a drawing's frame list, `F(...)`, and so the frames an
-/// animation state can name: 0 to one less than this (ANIM-10, ANIM-14).
-pub const MAX_OBJECT_FRAMES: usize = 16;
+/// The entries a drawing's frame list, `F(...)`, may hold: as many as an
+/// animation state's frame number can name. The frame number is one byte
+/// ([`AnimationState::frame`](crate::AnimationState::frame), the `u8` the
+/// engine's rule-table `MAX_FRAME` is widened to by TODO-7749; ANIM-6), so
+/// an entry past the 256th could never be painted (REQ-7743 item 4: the
+/// format's one-byte frame number). The list's memory is charged at its
+/// length against [`MAX_DRAWING_RECORD_BYTES`] (REQ-7743 item 2).
+pub const MAX_FRAME_ENTRIES: usize = u8::MAX as usize + 1;
 /// The pixels a receiver repaints for animation in one tick: half a
 /// picture of 800 by 480 (ANIM-16). A starting value, to be confirmed by
 /// measurement. The receiver holds a page to it; damage that would pass
