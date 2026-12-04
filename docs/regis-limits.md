@@ -30,7 +30,7 @@ Constants in `crates/regis/src/limits.rs`.
 | Position stack, text stack | 16 each |
 | Character cell side | 2,560 pixels |
 | Pattern multiplier | 16 |
-| Curve pieces between points | 64 |
+| Curve pieces between points | One for each 6 pixels of the span, at least 4; each paid 4 work units from the drawing allowance before it is drawn (4 December 2026, DEC-7745) |
 | Drawing allowance | 256 work units earned per byte received, 16,000,000 held |
 | Font file | 1 MB |
 | Reply to the host | 4,096 bytes |

@@ -36,8 +36,6 @@ pub const MAX_FILL_VERTICES: usize = 4096;
 /// Points one interpolated curve keeps (it only ever needs the last four,
 /// plus the first three to close).
 pub const CURVE_WINDOW: usize = 4;
-/// Straight pieces drawn for one span of an interpolated curve.
-pub const MAX_CURVE_PIECES: i32 = 64;
 
 /// The pattern multiplier runs from 1 to 16 (manual chapter 3).
 pub const MAX_PATTERN_MULTIPLIER: u32 = 16;
@@ -340,3 +338,8 @@ const _: () = assert!(MAX_DRAWING_RECORD_BYTES == MAX_DRAWING_CONTENT_BYTES);
 pub const MAX_SAVED_WAIT_TICKS: u32 = 3600;
 /// Work units an arc pays for each degree it turns through.
 pub const ARC_STEP_COST: u64 = 4;
+/// Work units an interpolated curve pays for each straight piece of a
+/// span, before drawing it: one evaluation of the cubic, as one degree is
+/// of an arc's rotation, so the two are paid alike. A span's pieces are set
+/// by its length alone, and this is what bounds them (REQ-7743 item 2).
+pub const CURVE_PIECE_COST: u64 = ARC_STEP_COST;
