@@ -31,7 +31,7 @@ impl Machine {
             Token::Letter(letter) => self.write_letter(letter, temporary),
             Token::Number(number) => self.write_number(number, temporary),
             Token::Extent(extent) if self.syntax.option_letter() == b'S' => self.shade_to(extent, temporary),
-            Token::Text(ref text) if self.syntax.option_letter() == b'S' => {
+            Token::Text { bytes: ref text, .. } if self.syntax.option_letter() == b'S' => {
                 self.shade_option.character = text.first().copied();
                 self.shade_to(Extent::default(), temporary);
             }

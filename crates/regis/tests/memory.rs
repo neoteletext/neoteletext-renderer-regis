@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use regis::limits::{
     ALLOCATION_OVERHEAD_BYTES, ANIMATED_ENTRY_BYTES, DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES,
     MAX_DRAWING_CONTENT_BYTES, MAX_DRAWING_RECORD_BYTES, MAX_FRAME_ENTRIES, MAX_HELD_BYTES, MAX_MACROGRAPH_BYTES,
-    MOST_DRAWINGS_HELD,
+    MAX_STRING_BYTES, MOST_DRAWINGS_HELD,
 };
 use regis::{AnimationState, CommitError, Event, Screen, Terminal, Validator};
 
@@ -79,16 +79,18 @@ fn deleting_drawings_gives_their_records_back() {
 }
 
 #[test]
-fn a_label_or_a_frame_list_is_charged_once_given_and_a_frame_list_at_its_length() {
-    // A one-entry frame list: the extras' allocation and the entry's.
-    let with_frames = DRAWING_RECORD_BYTES + DRAWING_EXTRAS_BYTES + ALLOCATION_OVERHEAD_BYTES + size_of::<u16>();
+fn a_label_or_a_frame_list_is_charged_once_given_and_at_its_length() {
+    // A one-byte label and a one-entry frame list: the extras' allocation,
+    // the label's and the entry's.
+    let with_frames =
+        DRAWING_RECORD_BYTES + DRAWING_EXTRAS_BYTES + 2 * ALLOCATION_OVERHEAD_BYTES + 1 + size_of::<u16>();
     let fits = MAX_DRAWING_RECORD_BYTES / with_frames;
     let mut validator = Validator::new();
     let events = feed(&mut validator, &format!("{}C)", drawings(1, fits, "(U'a',F(65000))")));
     assert_eq!(events, [Event::Committed(1)]);
     assert_eq!(validator.label(fits.try_into().unwrap()).as_deref(), Some("a"));
     let mut validator = Validator::new();
-    let events = feed(&mut validator, &format!("{}C)", drawings(1, fits + 1, "(F(65000))")));
+    let events = feed(&mut validator, &format!("{}C)", drawings(1, fits + 1, "(U'a',F(65000))")));
     assert_eq!(failure(&events), Some((CommitError::Drawings, u16::try_from(fits + 1).unwrap())));
     // A label removed gives its memory back.
     let mut validator = Validator::new();
@@ -105,6 +107,15 @@ fn a_label_or_a_frame_list_is_charged_once_given_and_a_frame_list_at_its_length(
     assert_eq!(feed(&mut validator, &format!("D(S1(F({})),C)", list.join(","))), [Event::Committed(2)]);
     let long = validator.held_bytes();
     assert!(long >= short + 2 * (MAX_FRAME_ENTRIES - 1) * size_of::<u16>(), "{long} against {short}");
+    // So is the longest label, and the title.
+    let mut validator = Validator::new();
+    assert_eq!(feed(&mut validator, "D(S1(U'a'),T'a',C)"), [Event::Committed(1)]);
+    let short = validator.held_bytes();
+    let longest = "a".repeat(MAX_STRING_BYTES);
+    assert_eq!(feed(&mut validator, &format!("D(S1(U'{longest}'),T'{longest}',C)")), [Event::Committed(2)]);
+    let long = validator.held_bytes();
+    assert!(long >= short + 4 * (MAX_STRING_BYTES - 1), "{long} against {short}");
+    assert!(long <= MAX_HELD_BYTES, "{long}");
 }
 
 #[test]

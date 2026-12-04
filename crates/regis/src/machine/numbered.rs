@@ -11,7 +11,7 @@ use alloc::vec::Vec;
 use super::Machine;
 use super::frames::Context;
 use crate::lexer::Token;
-use crate::limits::{LAYERS, MAX_DRAWING_NUMBER, MAX_FRAME_ENTRIES, MAX_LABEL_BYTES, MAX_PAINT_RATE, MAX_TITLE_BYTES};
+use crate::limits::{LAYERS, MAX_DRAWING_NUMBER, MAX_FRAME_ENTRIES, MAX_PAINT_RATE};
 use crate::number::Number;
 
 /// A clip rectangle, relative to its drawing's origin.
@@ -53,52 +53,48 @@ pub(crate) fn frame_entry(entries: &[u16], frame: u8) -> Option<u16> {
     entries.get(usize::from(frame)).or(entries.last()).copied()
 }
 
-/// The longest text a [`Line`] holds: a label or a title, which share one
-/// bound.
-const MAX_LINE_BYTES: usize = MAX_LABEL_BYTES;
-const _: () = assert!(MAX_TITLE_BYTES == MAX_LINE_BYTES);
-
-/// One short line of plain text a picture carries and never draws: a
-/// drawing's label (`U`) or the picture's title (`D(T...)`), DEC-6638 items
-/// 3 and 6. Its bytes are those of a v1 quoted string as the lexer keeps
-/// them (`lexer/scan.rs`, `is_text`: printable ASCII and the right half of
-/// the 8-bit code, 10/0 to 15/15); they are read as ISO/IEC 8859-1, which
-/// the right half of the VT340's DEC Multinational set largely follows.
-/// Empty for none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One line of plain text a picture carries and never draws: a drawing's
+/// label (`U`) or the picture's title (`D(T...)`), DEC-6638 items 3 and 6.
+/// Its bytes are those of a v1 quoted string as the lexer keeps them
+/// (`lexer/scan.rs`, `is_text`: printable ASCII and the right half of the
+/// 8-bit code, 10/0 to 15/15); they are read as ISO/IEC 8859-1, which the
+/// right half of the VT340's DEC Multinational set largely follows. It is
+/// bounded as every quoted string is, by
+/// [`MAX_STRING_BYTES`](crate::limits::MAX_STRING_BYTES), and held at its
+/// length. Empty for none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Line {
-    bytes: [u8; MAX_LINE_BYTES],
-    length: usize,
-}
-
-impl Default for Line {
-    fn default() -> Self {
-        Self { bytes: [0; MAX_LINE_BYTES], length: 0 }
-    }
+    bytes: Box<[u8]>,
 }
 
 impl Line {
-    /// The line a quoted string gives: `None` when it is longer than
-    /// [`MAX_LINE_BYTES`] or holds a control character (the lexer keeps
-    /// backspace, tab, line feed and carriage return in a string; a line
-    /// is spoken or shown as it stands and carries no command).
-    fn of(text: &[u8]) -> Option<Self> {
+    /// The line a quoted string gives: `None` when the lexer dropped bytes
+    /// of it past the string bound (`whole` false), or it holds a control
+    /// character (the lexer keeps backspace, tab, line feed and carriage
+    /// return in a string; a line is spoken or shown as it stands and
+    /// carries no command).
+    fn of(text: Vec<u8>, whole: bool) -> Option<Self> {
         let printable = text.iter().all(|byte| matches!(byte, 0x20..=0x7E | 0xA0..=0xFF));
-        let mut line = Self::default();
-        line.bytes.get_mut(..text.len())?.copy_from_slice(text);
-        line.length = text.len();
-        printable.then_some(line)
+        (whole && printable).then(|| Self { bytes: text.into_boxed_slice() })
     }
 
     /// The bytes, ISO/IEC 8859-1.
     pub(crate) fn bytes(&self) -> &[u8] {
-        self.bytes.get(..self.length).unwrap_or(&[])
+        &self.bytes
+    }
+
+    /// The memory it holds: none when it is empty.
+    pub(crate) fn held_bytes(&self) -> usize {
+        match self.bytes.len() {
+            0 => 0,
+            length => crate::limits::held_allocation(length),
+        }
     }
 
     /// The text: each byte is the Unicode character of the same number, as
     /// ISO/IEC 8859-1 maps them. `None` when the line is empty.
     pub(crate) fn text(&self) -> Option<String> {
-        (self.length > 0).then(|| self.bytes().iter().map(|byte| char::from(*byte)).collect())
+        (!self.bytes.is_empty()).then(|| self.bytes().iter().map(|byte| char::from(*byte)).collect())
     }
 }
 
@@ -133,10 +129,6 @@ pub(crate) enum Attribute {
 
 /// One `D` operation, in the order read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "a label is 72 bytes; operations are read and dropped one batch at a time"
-)]
 pub(crate) enum Operation {
     /// `D(B n)`: the contents of drawing `n` follow; `None` when the
     /// operation was malformed, and the contents are then thrown away.
@@ -267,11 +259,11 @@ impl Machine {
 
     /// A token directly inside `D(...)`.
     pub(super) fn drawing_option(&mut self, token: &Token) {
-        if let Token::Text(text) = token {
+        if let Token::Text { bytes, whole } = token {
             // `T'...'`: the picture's title.
             let letter = self.syntax.option_letter();
             self.syntax.set_option_letter(0);
-            match Line::of(text) {
+            match Line::of(bytes.clone(), *whole) {
                 Some(title) if letter == b'T' => self.operations.push(Operation::Title(title)),
                 _ => self.malformed_drawing(),
             }
@@ -345,12 +337,12 @@ impl Machine {
 
     /// A token inside `D(S n(...))`.
     pub(super) fn drawing_attribute(&mut self, token: &Token) {
-        if let Token::Text(text) = token {
+        if let Token::Text { bytes, whole } = token {
             // `U'...'`: the label, `U` for what a screen reader utters, since
             // `L` is the depth.
             let letter = self.syntax.option_letter();
             self.syntax.set_option_letter(0);
-            match Line::of(text) {
+            match Line::of(bytes.clone(), *whole) {
                 Some(label) if letter == b'U' => {
                     self.operations.push(Operation::Set(self.numbered.target, Attribute::Label(label)));
                 }

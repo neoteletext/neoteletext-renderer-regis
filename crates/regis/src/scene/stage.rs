@@ -101,10 +101,12 @@ impl Drawing {
 }
 
 /// The memory a drawing's frame list and label hold, as the records cap
-/// charges it: the allocation that holds them and the frame list's
-/// entries, none without either.
+/// charges it: the allocation that holds them, the frame list's entries
+/// and the label's bytes, none without either.
 fn extras_bytes(extras: Option<&Extras>) -> usize {
-    extras.map_or(0, |extras| DRAWING_EXTRAS_BYTES.saturating_add(extras.frames.held_bytes()))
+    extras.map_or(0, |extras| {
+        DRAWING_EXTRAS_BYTES.saturating_add(extras.frames.held_bytes()).saturating_add(extras.label.held_bytes())
+    })
 }
 
 impl Drawing {
@@ -145,7 +147,8 @@ pub(super) struct Stage {
     /// Bytes of contents held.
     bytes: usize,
     /// The memory the records hold, as [`DRAWING_RECORD_BYTES`],
-    /// [`DRAWING_EXTRAS_BYTES`] and the frame lists' entries charge it; held to
+    /// [`DRAWING_EXTRAS_BYTES`], the frame lists' entries and the labels'
+    /// bytes charge it; held to
     /// [`MAX_DRAWING_RECORD_BYTES`] (SOLVEDSECURITYISSUES 015).
     records: usize,
     /// The contents of every drawing that has none: one allocation shared.
@@ -188,13 +191,14 @@ impl Stage {
         self.drawings.iter().map(|(number, drawing)| (*number, &**drawing))
     }
 
-    /// The memory it holds: its records as charged and its contents.
-    pub(super) const fn held_bytes(&self) -> usize {
-        self.records.saturating_add(self.bytes)
+    /// The memory it holds: its records as charged, its contents and its
+    /// title.
+    pub(super) fn held_bytes(&self) -> usize {
+        self.records.saturating_add(self.bytes).saturating_add(self.title.held_bytes())
     }
 
-    /// The memory it holds that `other` does not share: its records, and
-    /// the contents of each drawing that are not the very contents `other`
+    /// The memory it holds that `other` does not share: its records, its
+    /// title, and the contents of each drawing that are not the very contents `other`
     /// holds for the same number (a commit copies the staged scene without
     /// copying contents).
     pub(super) fn held_apart_from(&self, other: &Self) -> usize {
@@ -209,7 +213,7 @@ impl Stage {
                 unshared = unshared.saturating_add(drawing.contents.len());
             }
         }
-        self.records.saturating_add(unshared)
+        self.records.saturating_add(unshared).saturating_add(self.title.held_bytes())
     }
 
     /// Forgets every measurement: the shared tables or the font changed.

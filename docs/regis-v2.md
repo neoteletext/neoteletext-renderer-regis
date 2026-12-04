@@ -408,13 +408,13 @@ This section fixes the syntax of `D`. It follows v1 conventions: options in pare
 | `N` | Alternative look | Drawing number, or 0 for none | 0 |
 | `F` | Frame list | `F(<n>,<n>,…)`: 1 to 256 drawing numbers from 1 to 65,535, with commas between; or `F0` for none | None |
 | `T` | Paint rate (time) | 0 to 32,767 | None (unset) |
-| `U` | Label (utterance) | A quoted string, as v1 quotes one (`'…'` or `"…"`, the quote doubled inside): at most 64 bytes of plain text, or `''` for none | None |
+| `U` | Label (utterance) | A quoted string, as v1 quotes one (`'…'` or `"…"`, the quote doubled inside): at most 1,024 bytes of plain text (`MAX_STRING_BYTES`), or `''` for none | None |
 
 - Attribute values are 16-bit signed integers, the size v1 uses for coordinates ([chapter 1](https://vt100.net/docs/vt3xx-gp/chapter1.html)).
 - A sign is part of the value and never means a relative move. Bracketed coordinates are not used in `D`, because in v1 a signed number in brackets is relative.
 - Attributes not named in an `S` are left unchanged.
 - The letters were chosen among those `D` had left: `G` for group, since `L` is the depth; `N` for the alternative look, since `A` is the pressed look; `T` for time; `U` for the label, what a screen reader utters, since `L` is the depth.
-- **Labels and titles are plain text** of at most 64 bytes (`MAX_LABEL_BYTES` and `MAX_TITLE_BYTES` in `regis::limits`): the bytes a v1 quoted string keeps (printable ASCII and 10/0 to 15/15; the lexer drops other control characters and 8/0 to 9/15 as v1 does in any string), read as ISO/IEC 8859-1, with no backspace, tab, line feed or carriage return. A longer one, or one holding those four, is malformed and fails the batch with code 7, as does a string after any other letter. Text in other scripts waits for the Unicode text runs of DEC-6638 item 5.
+- **Labels and titles are plain text** of at most 1,024 bytes, the bound of every quoted string (`MAX_STRING_BYTES` in `regis::limits`), each held and charged at its length (a label against the records cap): the bytes a v1 quoted string keeps (printable ASCII and 10/0 to 15/15; the lexer drops other control characters and 8/0 to 9/15 as v1 does in any string), read as ISO/IEC 8859-1, with no backspace, tab, line feed or carriage return. A longer one, or one holding those four, is malformed and fails the batch with code 7, as does a string after any other letter. Text in other scripts waits for the Unicode text runs of DEC-6638 item 5.
 - Out of range, a value is malformed and fails the batch with code 7: a label or title as above, a layer above 3, a rate above 32,767 or below 0, a reference above 65,535, `F` with any number but 0, an empty `F()`, a frame of 0 or above 65,535, a 257th frame, or anything in `F(…)` but numbers and commas.
 
 ### Failed commits
@@ -461,7 +461,7 @@ Starting values, to be confirmed by measurement. They are derived from the platf
 | Cap | Value | Reasoning |
 | --- | --- | --- |
 | Drawings | 65,535 | Fixed by the number range |
-| Drawings' records | 4 MB, each drawing charged the memory its record holds (281 bytes on a 64-bit target, 120 more once it has a label or a frame list, and a frame list's entries at their length): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
+| Drawings' records | 4 MB, each drawing charged the memory its record holds (281 bytes on a 64-bit target, 64 more once it has a label or a frame list, and a frame list's entries and a label's bytes at their length): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
 | Stored contents | 4 MB | About 25 times the largest measured painting |
 | Staged operations | 8 MB | Sending a whole scene at once is one commit holding: the contents plus up to about 3.4 MB of wrappers and attributes (65,535 drawings at roughly 50 bytes each) |
 | Chain depth | 16 | Parent and source links counted together: the nesting reached while drawing. Matches v1 macrograph nesting |
@@ -516,7 +516,7 @@ Animation added these (18 November 2026), in `crates/regis/tests/animation.rs`, 
 9. **Bounding rectangles.** Every pixel a drawing writes lies inside its rectangle.
 10. **Golden image sequences.** `regis-render --frames` plays five fixtures (the attributes' examples, the same drawings in each layer and order, a four-frame cycle by both formulas, a drawing with two children painted at their rates), and each image's checksum is held to `crates/regis-render/tests/golden/sequences.txt`, which carries a format version.
 11. **The cost of a move.** Moving a 20-pixel drawing 4 pixels over a background drawing and 30 others, measured on 18 November 2026: 1,178,384 work units and 5.4 ms (release build) by a commit with the whole picture rebuilt; 8,965 work units on average, 10,996 at most, and 37 microseconds by animation state. The work is held to 12,000 units a move.
-12. **Labels and titles.** `crates/regis/tests/labels_and_titles.rs`: a label and a title are kept at the commit and change no pixel and no pick; they can be changed and removed; a label is read as ISO/IEC 8859-1; one of 64 bytes is kept and one of 65, or holding a tab or a line break, fails the batch with code 7; the title survives `D(Z)`; the validator gives the same. `crates/regis-minify/tests/rewriting.rs`: the rewriter copies them as written and the rewritten stream commits the same labels and title.
+12. **Labels and titles.** `crates/regis/tests/labels_and_titles.rs`: a label and a title are kept at the commit and change no pixel and no pick; they can be changed and removed; a label is read as ISO/IEC 8859-1; one of 100 bytes and one of 1,024 are kept and one of 1,025, or holding a tab or a line break, fails the batch with code 7; the title survives `D(Z)`; the validator gives the same. `crates/regis-minify/tests/rewriting.rs`: the rewriter copies them as written and the rewritten stream commits the same labels and title.
 
 ## Open decisions
 

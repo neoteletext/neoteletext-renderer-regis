@@ -54,9 +54,9 @@ fn an_e_with_no_digit_after_it_is_a_letter_not_an_exponent() {
 
 #[test]
 fn doubled_quotes_are_literal_and_either_quote_mark_works() {
-    assert_eq!(lex(b"'don''t'", DigitMode::Bare), [Token::Text(b"don't".to_vec())]);
-    assert_eq!(lex(b"\"ditto (\"\")\"", DigitMode::Bare), [Token::Text(b"ditto (\")".to_vec())]);
-    assert_eq!(lex(b"\"a;@b\"", DigitMode::Bare), [Token::Text(b"a;@b".to_vec())]);
+    assert_eq!(lex(b"'don''t'", DigitMode::Bare), [Token::Text { bytes: b"don't".to_vec(), whole: true }]);
+    assert_eq!(lex(b"\"ditto (\"\")\"", DigitMode::Bare), [Token::Text { bytes: b"ditto (\")".to_vec(), whole: true }]);
+    assert_eq!(lex(b"\"a;@b\"", DigitMode::Bare), [Token::Text { bytes: b"a;@b".to_vec(), whole: true }]);
 }
 
 #[test]
@@ -85,5 +85,7 @@ fn strings_and_extents_are_bounded() {
     input.resize(5000, b'x');
     input.push(b'\'');
     let tokens = lex(&input, DigitMode::Bare);
-    assert!(matches!(tokens.first(), Some(Token::Text(text)) if text.len() == crate::limits::MAX_STRING_BYTES));
+    assert!(
+        matches!(tokens.first(), Some(Token::Text { bytes, whole: false }) if bytes.len() == crate::limits::MAX_STRING_BYTES)
+    );
 }

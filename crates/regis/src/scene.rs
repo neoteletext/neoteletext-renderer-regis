@@ -303,7 +303,7 @@ impl Scene {
             Operation::DeleteAll => {
                 // `D(Z)` deletes drawings; the title is the picture's, not a
                 // drawing's, and stays.
-                let title = self.staged.title;
+                let title = core::mem::take(&mut self.staged.title);
                 self.staged = Stage::default();
                 self.staged.title = title;
                 self.note_deleted();

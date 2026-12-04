@@ -112,7 +112,8 @@ pub const DRAWING_RECORD_BYTES: usize = held_allocation(size_of::<crate::scene::
     .saturating_add(held_allocation(CONTENTS_HEADER_BYTES));
 /// The memory the allocation that holds a drawing's frame list and label
 /// holds, kept apart from its record and only once one of them is given;
-/// the frame list's entries are charged besides, at their length.
+/// the frame list's entries and the label's bytes are charged besides, at
+/// their length.
 pub const DRAWING_EXTRAS_BYTES: usize = held_allocation(size_of::<crate::scene::Extras>());
 /// The most numbered drawings one scene can hold at once: as many records
 /// as [`MAX_DRAWING_RECORD_BYTES`] pays for.
@@ -205,8 +206,9 @@ pub(crate) const SMALL_STACK_ENTRY_BYTES: usize = 64;
 /// [`MAX_DRAWING_CONTENT_BYTES`] of contents; a definition being received;
 /// the receiver's per-drawing painting state; two interpreters (the
 /// stream's and the one that replays drawings) and a third copy of the
-/// macrographs; the roots of the scene's maps; and three copies of the
-/// loadable character sets, once loaded. About 22 MB on a
+/// macrographs; the roots of the scene's maps; the two scenes' titles, each
+/// a string at most; and three copies of the loadable character sets, once
+/// loaded. About 22 MB on a
 /// 64-bit target. A server counts each reader at
 /// [`Terminal::held_bytes`](crate::Terminal::held_bytes), or at this
 /// figure without asking (SOLVEDSECURITYISSUES 015).
@@ -216,6 +218,7 @@ pub const MAX_HELD_BYTES: usize = size_of::<crate::Validator>()
     .saturating_add(crate::scene::most_painting_state_bytes())
     .saturating_add(2 * INTERPRETER_HEAP_BYTES + MAX_MACROGRAPH_BYTES + MACROGRAPHS * ALLOCATION_OVERHEAD_BYTES)
     .saturating_add(crate::scene::MAP_ROOTS_BYTES)
+    .saturating_add(2 * held_allocation(MAX_STRING_BYTES))
     .saturating_add(LOADABLE_COPIES * crate::machine::LOADABLE_SETS * crate::font::MOST_LOADABLE_HEAP_BYTES);
 /// The copies of the loadable sets a terminal holds: the stream's
 /// interpreter's, the replaying interpreter's and the committed tables'.
@@ -274,16 +277,6 @@ pub const MAX_WATCHED_PAINTINGS: usize = 32;
 /// lasts no longer than this many bytes take at its pace: 524,288 ticks
 /// at 30 bytes a second, the slowest line a page may state.
 pub const MAX_REPLAY_HELD_BYTES: usize = 262_144;
-
-/// Bytes of a numbered drawing's label, the attribute `U`: the text a
-/// screen reader speaks for it (DEC-6638 item 6, row 6.1). The same bound
-/// as a sound's label in the engine's OBJECT record (REQ-37) and an object's
-/// label in the NAPLPS renderer.
-pub const MAX_LABEL_BYTES: usize = 64;
-/// Bytes of a picture's title, `D(T'...')`: the name a page list shows for
-/// the picture when the program's index gives none (DEC-6638 item 3, row
-/// 2.8). One short line, as a label is.
-pub const MAX_TITLE_BYTES: usize = 64;
 
 /// The alphabet of the first of NeoTeletext's provided character sets:
 /// `T(A100)` selects set 0 and `T(A154)` set 54 (`docs/regis-v2.md`,

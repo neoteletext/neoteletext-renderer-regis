@@ -219,7 +219,7 @@ impl Capture {
             Token::Letter(letter) if self.depth == 0 && begins_command(letter) => {
                 self.load = if letter == b'L' { Load::Command } else { Load::No };
             }
-            Token::Text(ref text) if self.depth == 0 && self.load != Load::No => {
+            Token::Text { bytes: ref text, .. } if self.depth == 0 && self.load != Load::No => {
                 self.load = if text.is_empty() { Load::Command } else { Load::Cell };
             }
             _ => {}

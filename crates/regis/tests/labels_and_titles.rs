@@ -2,7 +2,7 @@
 //! title, `D(T'...')` (`docs/regis-v2.md`, "Attributes", "Title" and
 //! "Grammar"; DEC-6638 items 3 and 6). Neither is ever drawn.
 
-use regis::limits::{MAX_LABEL_BYTES, MAX_TITLE_BYTES};
+use regis::limits::MAX_STRING_BYTES;
 use regis::{Event, Picture, Screen, Terminal, Validator};
 
 /// A terminal fed `input` as ReGIS commands, the events, and the picture
@@ -68,12 +68,18 @@ fn a_label_is_read_as_latin_1() {
 
 #[test]
 fn a_label_too_long_or_with_a_control_character_fails_the_batch() {
-    let longest = "a".repeat(MAX_LABEL_BYTES);
+    // A label is one quoted string, bounded as every string is (REQ-7743
+    // item 2): 100 bytes of ISO 8859-1 fit, and so does the longest.
+    let hundred = [b"D(S6(U'".as_slice(), &[0xE9, b'a'].repeat(50), b"'),C)"].concat();
+    let (terminal, events, _) = run(&hundred);
+    assert_eq!(events, [Event::Committed(1)]);
+    assert_eq!(terminal.label(6), Some("\u{e9}a".repeat(50)));
+    let longest = "a".repeat(MAX_STRING_BYTES);
     let (terminal, events, _) = run(format!("D(S6(U'{longest}'),C)").as_bytes());
     assert_eq!(events, [Event::Committed(1)]);
     assert_eq!(terminal.label(6), Some(longest));
 
-    let too_long = "a".repeat(MAX_LABEL_BYTES + 1);
+    let too_long = "a".repeat(MAX_STRING_BYTES + 1);
     let (terminal, events, _) = run(format!("D(S6(U'{too_long}')){COMMIT_AFTER_RESYNC}").as_bytes());
     assert_eq!(failure(&events), Some((MALFORMED, 6)));
     assert_eq!(terminal.label(6), None);
@@ -107,11 +113,15 @@ fn a_title_is_committed_kept_through_delete_all_and_never_drawn() {
 
 #[test]
 fn a_title_too_long_or_with_a_control_character_fails_the_batch() {
-    let longest = "t".repeat(MAX_TITLE_BYTES);
+    let hundred = "t".repeat(100);
+    let (terminal, events, _) = run(format!("D(T'{hundred}',C)").as_bytes());
+    assert_eq!(events, [Event::Committed(1)]);
+    assert_eq!(terminal.title(), Some(hundred));
+    let longest = "t".repeat(MAX_STRING_BYTES);
     let (terminal, events, _) = run(format!("D(T'{longest}',C)").as_bytes());
     assert_eq!(events, [Event::Committed(1)]);
     assert_eq!(terminal.title(), Some(longest));
-    let too_long = "t".repeat(MAX_TITLE_BYTES + 1);
+    let too_long = "t".repeat(MAX_STRING_BYTES + 1);
     let (terminal, events, _) = run(format!("D(T'{too_long}'){COMMIT_AFTER_RESYNC}").as_bytes());
     assert_eq!(failure(&events), Some((MALFORMED, 0)));
     assert_eq!(terminal.title(), None);
