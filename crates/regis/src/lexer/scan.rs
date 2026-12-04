@@ -52,6 +52,11 @@ impl Lexer {
         matches!(self.state, State::Quote(..))
     }
 
+    /// Whether no token is in progress and nothing waits to be read again.
+    pub(crate) const fn is_idle(&self) -> bool {
+        matches!(self.state, State::Idle) && self.replay_len == 0
+    }
+
     /// Forgets any token in progress.
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
