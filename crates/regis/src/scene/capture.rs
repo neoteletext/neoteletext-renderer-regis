@@ -49,6 +49,7 @@ enum Load {
 
 /// The bytes a definition's store first takes room for: a short drawing's
 /// contents, so that it grows a few times and not at every byte.
+/// Outside REQ-7743: a first allocation's size, which limits nothing.
 const FIRST_CAPTURE_BYTES: usize = 64;
 
 /// A definition being received.

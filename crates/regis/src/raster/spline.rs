@@ -18,9 +18,11 @@ use crate::geometry::Point;
 
 /// Pixels of chord length to each straight piece: a piece is a straight
 /// line, and at six pixels the eye reads the run of them as a curve.
+/// Outside REQ-7743: how a curve is drawn, which limits nothing; its cost
+/// is paid ([`CURVE_PIECE_COST`](crate::limits::CURVE_PIECE_COST)).
 const PIXELS_PER_PIECE: i32 = 6;
 /// The fewest pieces a span is drawn in, however short, so that a short
-/// span still bends.
+/// span still bends. Outside REQ-7743, as [`PIXELS_PER_PIECE`].
 const MIN_PIECES: i32 = 4;
 
 /// One coordinate of the spline through `b` and `c` (with neighbours `a`

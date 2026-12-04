@@ -9,14 +9,17 @@ use crate::geometry::{direction, direction_of_angle};
 use crate::limits::MAX_CELL_SIDE;
 
 /// The largest standard character size (manual chapter 7, table 7-3).
+/// REQ-7743 item 4: manual chapter 7, table 7-3, sizes 0 to 16.
 const MAX_STANDARD_SIZE: i32 = 16;
 /// The height multiplier counts in stored cell heights of ten pixels.
 const HEIGHT_UNIT: i32 = 10;
 /// Unit cell heights are multiples of five (manual chapter 7, "Unit Cell Size").
 const UNIT_HEIGHT_STEP: i32 = 5;
 /// The width factor of the size multiplier stops at 16.
+/// REQ-7743 item 4: manual chapter 7, the width multiplier "from 1 to 16".
 const MAX_WIDTH_FACTOR: i32 = 16;
 /// The height multiplier "is restricted to a range of 1 to 256".
+/// REQ-7743 item 4: manual chapter 7.
 const MAX_HEIGHT_FACTOR: i32 = 256;
 
 /// A width and a height in pixels.

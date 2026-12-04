@@ -8,8 +8,11 @@ use std::collections::BTreeMap;
 use regis::{AnimationState, ForcedLook, Terminal};
 
 /// The most ticks one run plays (ANIM-18).
+/// REQ-7743 item 2: the images the tool writes, ten minutes at 60 ticks a
+/// second (ANIM-18).
 pub(crate) const MAX_TICKS: u32 = 36_000;
 /// The longest period of a cycle, in ticks (ANIM-6).
+/// REQ-7743 item 4: ANIM-6's period, as the engine states it today.
 const MAX_PERIOD: u32 = 3600;
 /// The highest frame number: the byte the animation state holds it in
 /// (ANIM-6; the engine's `MAX_FRAME`, widened by TODO-7749).

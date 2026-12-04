@@ -23,6 +23,9 @@ use crate::surface::Window;
 const MIN_VERTICES: usize = 3;
 /// Work units one vertex costs on each pixel row: the edge test and its
 /// share of sorting the crossings.
+/// REQ-7743 item 2: a weight paid before the fill is drawn, not calibrated
+/// on its own; the oldvga timings of `limits::WORK_CAP` are of streams that
+/// pay it.
 const ROW_COST_PER_VERTEX: u64 = 4;
 
 /// The part of the page a polygon's bounding box covers.

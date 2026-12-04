@@ -56,6 +56,9 @@ use arguments::Arguments;
 use regis::{Event, Font, Replay, Screen, Terminal};
 
 /// The largest input file read: far above any real ReGIS picture.
+/// REQ-7743 item 2: the memory of the author's own tool reading an
+/// untrusted file; the largest picture of `crates/regis/tests/data` is
+/// 143 KB, a hundredth of it.
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 const ESCAPE: u8 = 0x1B;

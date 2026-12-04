@@ -15,6 +15,9 @@ use crate::surface::Screen;
 
 /// Work units charged for each byte executed out of a macrograph, so that
 /// a short invocation cannot buy unbounded parsing.
+/// REQ-7743 item 2: a weight on parsing work (SOLVEDSECURITYISSUES 008,
+/// 009), not calibrated on its own; the oldvga timings of
+/// `limits::WORK_CAP` are of streams that pay it.
 const EXPANSION_COST: u64 = 64;
 
 #[derive(Debug, Default)]

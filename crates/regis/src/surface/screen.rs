@@ -4,6 +4,7 @@ use super::Canvas;
 
 /// How many graphics pages a single session has (manual chapter 4, "Select
 /// Graphics Page").
+/// REQ-7743 item 4: pages 0 and 1 (manual chapters 2 and 4).
 pub(crate) const PAGES: usize = 2;
 
 /// The VT340's graphics memory: two pages of 800 by 480 pixels.

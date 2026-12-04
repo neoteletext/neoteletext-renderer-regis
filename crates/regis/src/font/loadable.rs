@@ -10,6 +10,7 @@ use super::{CELL_HEIGHT, Glyph};
 const CHARACTERS: usize = 96;
 const FIRST_CODE: u8 = 0x20;
 /// A set's name is "up to 10 characters" (manual chapter 8, "Specify Name").
+/// REQ-7743 item 4: manual chapter 8.
 const NAME_LENGTH: usize = 10;
 
 /// The cells of a loadable set and which of them were loaded.
