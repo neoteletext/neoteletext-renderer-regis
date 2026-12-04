@@ -11,10 +11,7 @@ use alloc::vec::Vec;
 use super::Scene;
 use super::paint::Walk;
 use super::stage::{Contents, Drawing, Stage};
-use crate::limits::{
-    LAYERS, MAX_ANIMATED_DRAWINGS, MAX_DRAWING_DEPTH, MAX_OBJECT_FRAMES, MAX_PAINT_RATE, PAINT_RATE_UNIT,
-    TICKS_PER_SECOND,
-};
+use crate::limits::{LAYERS, MAX_DRAWING_DEPTH, MAX_OBJECT_FRAMES, MAX_PAINT_RATE, PAINT_RATE_UNIT, TICKS_PER_SECOND};
 use crate::machine::Attribute;
 use crate::surface::Bounds;
 
@@ -161,7 +158,7 @@ impl Rectangle {
 /// wrote over: the last writer wins (ANIM-6, "One state, last writer
 /// wins").
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Written {
+pub(crate) enum Written {
     /// Some of its parts: the position, the shown part, and the layer and
     /// order.
     Parts { position: bool, shown: bool, order: bool },
@@ -231,8 +228,8 @@ impl Scene {
     }
 
     /// Sets a drawing's animation state. False when it was not kept as
-    /// given: the drawing does not exist, 64 drawings already hold state
-    /// (and then nothing is kept), or showing a drawing the stream hid
+    /// given: the drawing does not exist (and then nothing is kept), or
+    /// showing a drawing the stream hid
     /// would take a repaint over the cap on one repaint (and then the
     /// state is kept without its shown part).
     pub(crate) fn set_animation(&mut self, number: u16, state: AnimationState) -> bool {
@@ -258,8 +255,7 @@ impl Scene {
             self.forget_animation(number);
             return existed;
         }
-        let full = self.animation.len() >= MAX_ANIMATED_DRAWINGS && !self.animation.contains_key(&number);
-        if self.committed.get(number).is_none() || full {
+        if self.committed.get(number).is_none() {
             return false;
         }
         let was_visible = self.shown_up_the_chain(number);

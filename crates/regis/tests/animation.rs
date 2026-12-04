@@ -7,7 +7,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use regis::limits::{MAX_ANIMATED_DRAWINGS, MAX_REBUILD_WORK};
+use regis::limits::MAX_REBUILD_WORK;
 use regis::{AnimationState, CommittedDrawing, Event, ForcedLook, Picture, Rectangle, Screen, Terminal, Validator};
 
 /// A terminal fed `input` as ReGIS commands, its screen and the events.
@@ -234,25 +234,26 @@ fn each_part_set_stands_in_for_the_committed_attribute() {
 }
 
 #[test]
-fn a_state_is_refused_for_a_drawing_that_does_not_exist_and_beyond_64_drawings() {
+fn a_state_is_refused_only_for_a_drawing_that_does_not_exist() {
+    // 70 drawings: past the 64 a count once allowed, each state is kept,
+    // its memory charged per drawing held (REQ-7743 item 2, DEC-7745).
     let sets: Vec<String> = (1..=70).map(|number| format!("S{number}(X{number})")).collect();
     let (mut terminal, _, _) = fed(&format!("D({},C)", sets.join(",")));
     let state = AnimationState { position: Some((1, 1)), ..NONE };
     assert!(!terminal.set_animation(71, state));
     assert!(!terminal.set_animation(0, state));
-    for number in 1..=u16::try_from(MAX_ANIMATED_DRAWINGS).unwrap() {
+    for number in 1..=70 {
         assert!(terminal.set_animation(number, state), "{number}");
     }
-    assert!(!terminal.set_animation(65, state));
-    assert_eq!(terminal.animation(65), None);
-    // One that holds state may change it; clearing one frees a place.
+    assert_eq!(terminal.animation(65), Some(state));
+    assert_eq!(terminal.animation(70), Some(state));
+    // One that holds state may change it, and clearing one forgets it.
     assert!(terminal.set_animation(64, AnimationState { frame: 3, ..NONE }));
     terminal.clear_animation(1);
-    assert!(terminal.set_animation(65, state));
+    assert_eq!(terminal.animation(1), None);
     // A state that sets nothing is no state.
     assert!(terminal.set_animation(2, NONE));
     assert_eq!(terminal.animation(2), None);
-    assert!(terminal.set_animation(66, state));
 }
 
 #[test]
@@ -937,15 +938,15 @@ fn a_frame_drawn_in_a_drawings_place_is_painted_at_the_drawings_rate() {
 #[test]
 fn showing_hidden_drawings_cannot_take_a_repaint_over_the_cap() {
     // 300 hidden drawings that each fill the screen five times: the
-    // commit counts none of them, and 64 of them shown would cost
-    // 123,000,000 work units.
+    // commit counts none of them, and all of them shown would cost
+    // 576,000,000 work units.
     let fill = "F(V[0,0][799,0][799,479][0,479])".repeat(5);
     let sets: Vec<String> = (10..310).map(|number| format!("S{number}(R1,V0)")).collect();
     let (mut terminal, mut screen, events) = fed(&format!("D(B1){fill}D(E)D(S1(V0),{},C)", sets.join(",")));
     assert_eq!(events, [Event::Committed(1)]);
     let show = AnimationState { shown: Some(true), position: Some((1, 1)), ..NONE };
     let mut kept = 0_u16;
-    for number in 10..10 + u16::try_from(MAX_ANIMATED_DRAWINGS).unwrap() {
+    for number in 10..310 {
         if terminal.set_animation(number, show) {
             kept += 1;
         } else {
@@ -953,12 +954,12 @@ fn showing_hidden_drawings_cannot_take_a_repaint_over_the_cap() {
             assert_eq!(terminal.animation(number), Some(AnimationState { shown: None, ..show }));
         }
     }
-    assert!(kept > 0 && usize::from(kept) < MAX_ANIMATED_DRAWINGS, "{kept} were shown");
+    assert!(kept > 0 && kept < 300, "{kept} were shown");
     let picture = composed(&mut terminal, &screen);
     assert!(picture.work() <= MAX_REBUILD_WORK, "{}", picture.work());
     // A commit that makes the shown drawings dearer takes shown parts away.
     let _ = terminal.feed_regis(&mut screen, format!("D(B1){fill}{fill}D(E)D(C)").as_bytes());
-    let still = (10..74).filter(|number| terminal.animation(*number).unwrap().shown == Some(true)).count();
+    let still = (10..310).filter(|number| terminal.animation(*number).unwrap().shown == Some(true)).count();
     assert!(still > 0 && still < usize::from(kept), "{still} of {kept} still shown");
     assert!(composed(&mut terminal, &screen).work() <= MAX_REBUILD_WORK);
 }

@@ -6,10 +6,10 @@
 use std::fmt::Write as _;
 
 use regis::limits::{
-    DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES, MAX_DRAWING_CONTENT_BYTES, MAX_DRAWING_RECORD_BYTES, MAX_HELD_BYTES,
-    MAX_MACROGRAPH_BYTES, MOST_DRAWINGS_HELD,
+    ANIMATED_ENTRY_BYTES, DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES, MAX_DRAWING_CONTENT_BYTES,
+    MAX_DRAWING_RECORD_BYTES, MAX_HELD_BYTES, MAX_MACROGRAPH_BYTES, MOST_DRAWINGS_HELD,
 };
-use regis::{CommitError, Event, Screen, Terminal, Validator};
+use regis::{AnimationState, CommitError, Event, Screen, Terminal, Validator};
 
 /// `D(S1,S2,...,Sn` with each drawing given `attributes`, unclosed.
 fn drawings(first: usize, last: usize, attributes: &str) -> String {
@@ -94,6 +94,25 @@ fn a_label_or_a_frame_list_is_charged_once_given() {
     assert_eq!(feed(&mut validator, "D(S1(U''),C)"), [Event::Committed(2)]);
     assert_eq!(validator.label(1), None);
     assert!(validator.held_bytes() + 2 * DRAWING_EXTRAS_BYTES <= labelled);
+}
+
+#[test]
+fn animation_states_are_charged_for_each_drawing_that_holds_one() {
+    // 65 drawings, one past the count the states were once held to: each
+    // state is kept and held as memory, which is the bound now (REQ-7743
+    // item 2, DEC-7745).
+    let stream = format!("{}C)", drawings(1, 65, "(X1)"));
+    let mut terminal = Terminal::new();
+    let mut screen = Screen::new();
+    assert_eq!(terminal.feed_regis(&mut screen, stream.as_bytes()), [Event::Committed(1)]);
+    let without = terminal.held_bytes();
+    let state = AnimationState { position: Some((5, 5)), ..AnimationState::default() };
+    for number in 1..=65 {
+        assert!(terminal.set_animation(number, state), "{number}");
+    }
+    let with = terminal.held_bytes();
+    assert!(with >= without + 65 * ANIMATED_ENTRY_BYTES, "{with} held with states, {without} without");
+    assert!(with <= MAX_HELD_BYTES, "{with}");
 }
 
 #[test]

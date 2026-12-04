@@ -116,6 +116,14 @@ pub const DRAWING_EXTRAS_BYTES: usize = held_allocation(size_of::<crate::scene::
 /// The most numbered drawings one scene can hold at once: as many records
 /// as [`MAX_DRAWING_RECORD_BYTES`] pays for.
 pub const MOST_DRAWINGS_HELD: usize = MAX_DRAWING_RECORD_BYTES / DRAWING_RECORD_BYTES;
+/// The memory one animated drawing's entry holds in the receiver's
+/// animation state ([`Terminal::set_animation`](crate::Terminal::set_animation))
+/// and in an open batch's record of what it wrote over. Any committed
+/// drawing may hold a state, so the states are bounded by the drawings
+/// held and charged at this for each one (REQ-7743 item 2: memory,
+/// measured as itself by [`Terminal::held_bytes`](crate::Terminal::held_bytes)).
+pub const ANIMATED_ENTRY_BYTES: usize = ordered_map_entry_bytes(size_of::<u16>(), size_of::<crate::AnimationState>())
+    .saturating_add(ordered_map_entry_bytes(size_of::<u16>(), size_of::<crate::scene::Written>()));
 
 /// What the allocator adds to one allocation, at most, beyond the bytes
 /// asked for: glibc's malloc keeps an 8-byte header and rounds a chunk up
@@ -231,10 +239,6 @@ pub const DRAWING_VISIT_COST: u64 = 64;
 pub const LAYERS: u8 = 4;
 /// The layer of a numbered drawing that names none (ANIM-10): the scene.
 pub const DEFAULT_LAYER: u8 = 1;
-/// The numbered drawings that may hold animation state at once
-/// ([`Terminal::set_animation`](crate::Terminal::set_animation); ANIM-9,
-/// ANIM-16).
-pub const MAX_ANIMATED_DRAWINGS: usize = 64;
 /// The drawings of one page a receiver cycles through their frames at once
 /// (ANIM-14, ANIM-16). The renderer keeps no clock and cycles nothing: the
 /// receiver that sets each drawing's frame holds a page to this.

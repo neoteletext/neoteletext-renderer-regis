@@ -45,7 +45,7 @@ Constants in `crates/regis/src/limits.rs`.
 | Drawing numbers | 1 to 65,535 |
 | All drawings' contents together | 4 MB |
 | All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (273 bytes on a 64-bit target) and 144 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`) | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
-| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 22,751,666 bytes on a 64-bit target |
+| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,260,708 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
 | Bytes waiting for one commit | 8 MB |
 | Nesting through parents, sources, looks and frames | 16 |
 | Work of one repaint | 100,000,000 units |
@@ -67,7 +67,7 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | Default paint rate (`Terminal::set_default_paint_rate`) | 0 for none, else 1 to 32,767 (`MAX_PAINT_RATE`) | A greater rate is taken as 32,767 |
 | Drawings watched for their painting finishing (`MAX_WATCHED_PAINTINGS`) | 32 | The list is refused whole and the watched drawings stay as they were |
 | Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 262,144 | Pacing ends: everything held and pushed is fed at once |
-| Drawings holding animation state (`MAX_ANIMATED_DRAWINGS`) | 64 | The state is refused |
+| Drawings holding animation state | Any committed drawing, each state charged `ANIMATED_ENTRY_BYTES` (104 bytes on a 64-bit target) in `held_bytes()` and `MAX_HELD_BYTES` (the count of 64 was removed on 4 December 2026, DEC-7745) | — |
 | Drawings cycling their frames (`MAX_CYCLING_OBJECTS`) | 16 | The cycle does nothing and is counted |
 | Pixels repainted for animation in one tick (`MAX_ANIMATION_PIXELS_PER_TICK`) | 192,000, half a picture | The painting waits for the next tick |
 | Work for animation in one tick (`ANIMATION_WORK_PER_TICK`) | 3,333,333 units, a sixtieth of the repaint budget's second | The painting waits for the next tick |

@@ -224,7 +224,7 @@ Examples: `D(S40(G2,F(41,42,43,44)),S41(V0),S42(V0),S43(V0),S44(V0),C)` makes dr
 
 ### Animation state
 
-The receiver can set, for at most 64 numbered drawings at once, an animation state (`Terminal::set_animation`, `clear_animation`). Each part that is set is used in place of the committed attribute:
+The receiver can set, for any committed numbered drawing, an animation state (`Terminal::set_animation`, `clear_animation`). Each part that is set is used in place of the committed attribute:
 
 | Part | Stands in for |
 | --- | --- |
@@ -294,14 +294,13 @@ Beside the repaint budget, a receiver holds a page to these (`regis::limits`), s
 | Constant | Value |
 | --- | --- |
 | `LAYERS` | 4 |
-| `MAX_ANIMATED_DRAWINGS` | 64 drawings holding animation state at once |
 | `MAX_CYCLING_OBJECTS` | 16 drawings cycling their frames at once |
 | `MAX_OBJECT_FRAMES` | 16 entries in a frame list |
 | `MAX_ANIMATION_PIXELS_PER_TICK` | 192,000 pixels repainted for animation in one tick: half a picture |
 | `ANIMATION_WORK_PER_TICK` | 3,333,333 work units a tick: a sixtieth of the repaint budget's second, taken from it |
 | `PAINT_RATE_UNIT` | 100 work units a second for each unit of `T` |
 
-The renderer enforces the first, second and fourth. The others are the receiver's to keep, since they are about time, which the renderer does not have. All are starting values, to be confirmed by measurement.
+The renderer enforces the first and third. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`). The others are the receiver's to keep, since they are about time, which the renderer does not have. All are starting values, to be confirmed by measurement.
 
 ## Provided character sets
 
@@ -457,7 +456,7 @@ There is no garbage collection. Lifetimes are explicit and memory is bounded by 
 **Bounds**
 
 - Six caps: number of drawings, total bytes of stored contents, total bytes of the drawings' records, bytes of staged operations awaiting commit, chain depth, and rendering work per repaint. A commit that would exceed a cap is rejected whole and the failure reported to the caller.
-- No pixels are kept per drawing. The renderer holds contents as text plus fixed-size bitmaps (base pages, screen, pick record), the staged batch, an off-screen frame and the committed table copy. Its memory is bounded by the contents cap and the records cap, each held at most twice (the committed and the staged scene), and a constant: `MAX_HELD_BYTES` in `regis::limits`, about 22 MB on a 64-bit target, besides the font and provided sets the caller gives. `Terminal::held_bytes` and `Validator::held_bytes` report what one holds, as an upper bound, for a caller that keeps many to count.
+- No pixels are kept per drawing. The renderer holds contents as text plus fixed-size bitmaps (base pages, screen, pick record), the staged batch, an off-screen frame and the committed table copy. Its memory is bounded by the contents cap and the records cap, each held at most twice (the committed and the staged scene), and a constant: `MAX_HELD_BYTES` in `regis::limits`, about 24 MB on a 64-bit target, besides the font and provided sets the caller gives. `Terminal::held_bytes` and `Validator::held_bytes` report what one holds, as an upper bound, for a caller that keeps many to count.
 - An application that creates and never deletes reaches the cap and its commits are rejected. It cannot harm the renderer.
 
 Starting values, to be confirmed by measurement. They are derived from the platform proposal's figures: paintings of 30 to 150 KB, and a full repaint of a 53 to 88 KB painting in 27 to 53 ms (roughly 0.5 to 0.6 ms per KB).
