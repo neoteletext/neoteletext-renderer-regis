@@ -249,18 +249,9 @@ pub const DEFAULT_LAYER: u8 = 1;
 /// format's one-byte frame number). The list's memory is charged at its
 /// length against [`MAX_DRAWING_RECORD_BYTES`] (REQ-7743 item 2).
 pub const MAX_FRAME_ENTRIES: usize = u8::MAX as usize + 1;
-/// The pixels a receiver repaints for animation in one tick: half a
-/// picture of 800 by 480 (ANIM-16). A starting value, to be confirmed by
-/// measurement. The receiver holds a page to it; damage that would pass
-/// it waits for the next tick.
-pub const MAX_ANIMATION_PIXELS_PER_TICK: u32 = 192_000;
 /// The ticks of the presentation clock in a second (ANIM-1); also the
 /// ticks of a v1 time delay (manual chapter 2, "Time Delay").
 pub const TICKS_PER_SECOND: u64 = 60;
-/// The work units a receiver spends repainting for animation in one tick:
-/// a tick's share of [`REPAINT_WORK_PER_SECOND`], taken from that same
-/// budget (ANIM-16).
-pub const ANIMATION_WORK_PER_TICK: u64 = REPAINT_WORK_PER_SECOND / TICKS_PER_SECOND;
 /// The work units a second that one unit of the paint rate attribute,
 /// `T`, paints: `T1` is a pen moving 100 pixels a second (DEC-6382 item
 /// 1; ANIM-15).
@@ -317,12 +308,6 @@ const _: () = assert!(MAX_PROVIDED_GLYPH_WIDTH as u32 == u16::BITS);
 const _: () = assert!(PROVIDED_SET_POSITIONS == 0x80 - 0x20);
 // The last provided alphabet, 154, fits the u8 the alphabets are named in.
 const _: () = assert!(FIRST_PROVIDED_ALPHABET as u32 + PROVIDED_SETS as u32 - 1 == 154);
-
-// Half a picture, as ANIM-16 derives the figure.
-const _: () =
-    assert!(MAX_ANIMATION_PIXELS_PER_TICK == crate::surface::SCREEN_WIDTH * crate::surface::SCREEN_HEIGHT / 2);
-// ANIM-16 states the figure: a sixtieth of the repaint budget.
-const _: () = assert!(ANIMATION_WORK_PER_TICK == 3_333_333);
 
 /// Events one feeding call returns; later ones are dropped.
 pub const MAX_EVENTS: usize = 1024;

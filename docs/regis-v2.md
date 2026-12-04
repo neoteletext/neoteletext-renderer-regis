@@ -287,19 +287,17 @@ A page may state a line speed at which its picture is painted, as if its bytes w
 
 `regis-render --frames` shows both: `--default-rate N` sets the default paint rate, and `--pace BYTES/TICKS` feeds the input at that pace from tick 0, where otherwise all of it is read before tick 0.
 
-### The animation budget
+### Animation bounds
 
-Beside the repaint budget, a receiver holds a page to these (`regis::limits`), slowing the animation and never the viewer's input when one would be passed:
+Animation is bounded by the repaint budget (`REPAINT_WORK_PER_SECOND`, REQ-6368), which paces it: a frame whose turn passes unpainted is skipped (ANIM-16), and the viewer's input is never slowed. The per-tick pixel and work figures once listed here were enforced nowhere and were removed on 4 December 2026 (DEC-7745). The constants (`regis::limits`):
 
 | Constant | Value |
 | --- | --- |
 | `LAYERS` | 4 |
 | `MAX_FRAME_ENTRIES` | 256 entries in a frame list: as many as the one-byte frame number names; the list is held at its length against the records cap |
-| `MAX_ANIMATION_PIXELS_PER_TICK` | 192,000 pixels repainted for animation in one tick: half a picture |
-| `ANIMATION_WORK_PER_TICK` | 3,333,333 work units a tick: a sixtieth of the repaint budget's second, taken from it |
 | `PAINT_RATE_UNIT` | 100 work units a second for each unit of `T` |
 
-The renderer enforces the first and second. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`). The others are the receiver's to keep, since they are about time, which the renderer does not have. All are starting values, to be confirmed by measurement.
+The renderer enforces the first two; the third is the paint rate's unit. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`).
 
 ## Provided character sets
 
