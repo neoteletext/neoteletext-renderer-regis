@@ -294,13 +294,12 @@ Beside the repaint budget, a receiver holds a page to these (`regis::limits`), s
 | Constant | Value |
 | --- | --- |
 | `LAYERS` | 4 |
-| `MAX_CYCLING_OBJECTS` | 16 drawings cycling their frames at once |
 | `MAX_FRAME_ENTRIES` | 256 entries in a frame list: as many as the one-byte frame number names; the list is held at its length against the records cap |
 | `MAX_ANIMATION_PIXELS_PER_TICK` | 192,000 pixels repainted for animation in one tick: half a picture |
 | `ANIMATION_WORK_PER_TICK` | 3,333,333 work units a tick: a sixtieth of the repaint budget's second, taken from it |
 | `PAINT_RATE_UNIT` | 100 work units a second for each unit of `T` |
 
-The renderer enforces the first and third. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`). The others are the receiver's to keep, since they are about time, which the renderer does not have. All are starting values, to be confirmed by measurement.
+The renderer enforces the first and second. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`). The others are the receiver's to keep, since they are about time, which the renderer does not have. All are starting values, to be confirmed by measurement.
 
 ## Provided character sets
 

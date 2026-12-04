@@ -68,7 +68,7 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | Drawings watched for their painting finishing (`MAX_WATCHED_PAINTINGS`) | 32 | The list is refused whole and the watched drawings stay as they were |
 | Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 262,144 | Pacing ends: everything held and pushed is fed at once |
 | Drawings holding animation state | Any committed drawing, each state charged `ANIMATED_ENTRY_BYTES` (104 bytes on a 64-bit target) in `held_bytes()` and `MAX_HELD_BYTES` (the count of 64 was removed on 4 December 2026, DEC-7745) | — |
-| Drawings cycling their frames (`MAX_CYCLING_OBJECTS`) | 16 | The cycle does nothing and is counted |
+| Drawings cycling their frames | Any; the receiver paces the repainting by its repaint budget (the count of 16 was removed on 4 December 2026, DEC-7745) | A frame whose turn passes unpainted is skipped (ANIM-16) |
 | Pixels repainted for animation in one tick (`MAX_ANIMATION_PIXELS_PER_TICK`) | 192,000, half a picture | The painting waits for the next tick |
 | Work for animation in one tick (`ANIMATION_WORK_PER_TICK`) | 3,333,333 units, a sixtieth of the repaint budget's second | The painting waits for the next tick |
 | Showing a drawing the stream hid | The scene must still cost no more than 100,000,000 units to repaint | The shown part of the state is refused |

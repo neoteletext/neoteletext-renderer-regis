@@ -5,7 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use regis::limits::MAX_CYCLING_OBJECTS;
 use regis::{AnimationState, ForcedLook, Terminal};
 
 /// The most ticks one run plays (ANIM-18).
@@ -165,8 +164,9 @@ impl Cycle {
 pub(crate) struct Player {
     states: BTreeMap<u16, AnimationState>,
     cycles: BTreeMap<u16, Cycle>,
-    /// Operations that did nothing: their drawing does not exist, or a
-    /// limit was reached.
+    /// Operations that did nothing: their drawing does not exist, or the
+    /// renderer refused the state (showing a hidden drawing past the cap on
+    /// one repaint).
     pub(crate) ignored: u32,
 }
 
@@ -198,11 +198,9 @@ impl Player {
                 self.cycles.remove(&drawing);
             }
             Operation::Cycle { first, last, period, once } => {
-                // A 17th cycle does nothing and is counted (ANIM-14).
-                if self.cycles.len() >= MAX_CYCLING_OBJECTS && !self.cycles.contains_key(&drawing) {
-                    self.ignored = self.ignored.saturating_add(1);
-                    return;
-                }
+                // Any drawing may cycle: a receiver paces the repainting
+                // with its repaint meter (REQ-6368, ANIM-16), and the
+                // cycles held are bounded by the script's own lines.
                 self.cycles.insert(drawing, Cycle { first, last, period, once, start: tick.saturating_add(1) });
             }
             Operation::StopCycle => {
@@ -247,8 +245,8 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cycle, Operation, Timed, parse};
-    use regis::ForcedLook;
+    use super::{Cycle, Operation, Player, Timed, parse};
+    use regis::{ForcedLook, Screen, Terminal};
 
     #[test]
     fn every_operation_is_read() {
@@ -300,6 +298,26 @@ mod tests {
             assert!(parse(bad).unwrap_err().starts_with("line 1: "), "{bad}");
         }
         assert!(parse("5 show 1\n4 show 1").unwrap_err().starts_with("line 2: "));
+    }
+
+    #[test]
+    fn every_drawing_may_cycle_at_once() {
+        // 17 cycles, past the 16 a count once allowed: the receiver's
+        // repaint meter paces them now (REQ-6368, ANIM-16).
+        let sets: Vec<String> = (1..=17).map(|number| format!("S{number}(X{number})")).collect();
+        let mut terminal = Terminal::new();
+        let mut screen = Screen::new();
+        let _ = terminal.feed_regis(&mut screen, format!("D({},C)", sets.join(",")).as_bytes());
+        let mut player = Player::default();
+        let cycle = Operation::Cycle { first: 0, last: 3, period: 1, once: false };
+        for drawing in 1..=17 {
+            player.apply(&mut terminal, 0, Timed { tick: 0, drawing, operation: cycle });
+        }
+        player.tick(&mut terminal, 3);
+        assert_eq!(player.ignored, 0);
+        for drawing in 1..=17 {
+            assert_eq!(terminal.animation(drawing).map(|state| state.frame), Some(2), "{drawing}");
+        }
     }
 
     #[test]

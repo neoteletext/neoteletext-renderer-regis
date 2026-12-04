@@ -241,10 +241,6 @@ pub const DRAWING_VISIT_COST: u64 = 64;
 pub const LAYERS: u8 = 4;
 /// The layer of a numbered drawing that names none (ANIM-10): the scene.
 pub const DEFAULT_LAYER: u8 = 1;
-/// The drawings of one page a receiver cycles through their frames at once
-/// (ANIM-14, ANIM-16). The renderer keeps no clock and cycles nothing: the
-/// receiver that sets each drawing's frame holds a page to this.
-pub const MAX_CYCLING_OBJECTS: usize = 16;
 /// The entries a drawing's frame list, `F(...)`, may hold: as many as an
 /// animation state's frame number can name. The frame number is one byte
 /// ([`AnimationState::frame`](crate::AnimationState::frame), the `u8` the
