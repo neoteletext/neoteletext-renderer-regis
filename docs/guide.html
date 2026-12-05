@@ -195,7 +195,7 @@ assert_eq!(picture.canvas().pixel(305, 205), Some(3));</code></pre>
 <tr><td><code>look n 0|1|2|3</code></td><td>Forces no look, the hover look, the pressed look or the alternative look.</td></tr>
 <tr><td><code>order n layer|keep order</code></td><td>Sets the layer, 0 to 3, or keeps it, and the order, −128 to 127.</td></tr>
 <tr><td><code>frame n f</code></td><td>Sets the frame, 0 to 255, and stops a cycle.</td></tr>
-<tr><td><code>cycle n first last period [once]</code></td><td>From the next tick, steps the frame from <code>first</code> to <code>last</code> every <code>period</code> ticks (1 to 3,600), round and round or once. Any number of drawings may cycle at once.</td></tr>
+<tr><td><code>cycle n first last period [once]</code></td><td>From the next tick, steps the frame from <code>first</code> to <code>last</code> every <code>period</code> ticks (1 to 65,535), round and round or once. Any number of drawings may cycle at once.</td></tr>
 <tr><td><code>stop_cycle n</code></td><td>Stops the cycle; the frame stays.</td></tr>
 <tr><td><code>reset n</code></td><td>Forgets the drawing's whole animation state.</td></tr>
 </table>
