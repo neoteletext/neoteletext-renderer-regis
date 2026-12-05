@@ -69,7 +69,9 @@ impl Scene {
     /// The watched drawings as they stand, in order of number, before a
     /// commit or a change of the default rate.
     pub(super) fn watched_standing(&self) -> Vec<Rated> {
-        let standing = |(number, _): &(u16, Watch)| Some(self.standing(*number, self.committed.get(*number)?));
+        let standing = |(number, _): &(u16, Watch)| {
+            Some(self.standing(*number, self.committed.get(*number)?, self.shown_up_the_chain(*number)))
+        };
         self.watched.iter().filter_map(standing).collect()
     }
 
@@ -84,7 +86,9 @@ impl Scene {
         for (number, watch) in &mut watched {
             match self.committed.get(*number) {
                 None => watch.open = false,
-                Some(drawing) if self.starts_since(before, *number, drawing) => watch.open = true,
+                Some(drawing) if self.starts_since(before, *number, drawing, self.shown_up_the_chain(*number)) => {
+                    watch.open = true;
+                }
                 Some(_) => {}
             }
         }

@@ -4,7 +4,7 @@
 //! and the paint rate, which is played on the receiver's ticks (DEC-6382;
 //! ANIM-15).
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -287,6 +287,23 @@ impl Scene {
         visible_up_the_chain(&self.committed, &self.animation, number)
     }
 
+    /// Every committed drawing shown with every drawing up its parent
+    /// chain: one walk down from the top, so that finding it for all of
+    /// them costs a step a drawing, however deep they nest, rather than
+    /// a walk up the chain of each.
+    fn shown_drawings(&self) -> BTreeSet<u16> {
+        let mut shown = BTreeSet::new();
+        let mut walk: Vec<u16> = self.committed.child_numbers(0).collect();
+        while let Some(number) = walk.pop() {
+            let Some(drawing) = self.committed.get(number) else { continue };
+            if self.animation.get(&number).and_then(|state| state.shown).unwrap_or(drawing.visible) {
+                shown.insert(number);
+                walk.extend(self.committed.child_numbers(number));
+            }
+        }
+        shown
+    }
+
     /// A showing of a drawing by the animation state starts its painting,
     /// and that of the drawings below it, as a commit that made it
     /// visible does (ANIM-15). It is only noted here, and the drawings
@@ -495,31 +512,29 @@ impl Scene {
             return Vec::new();
         }
         let default_rate = self.default_rate;
+        let shown = self.shown_drawings();
         let rated = self.committed.drawings().filter(|(_, drawing)| drawing.rate_in_force(default_rate) != 0);
-        rated.map(|(number, drawing)| self.standing(number, drawing)).collect()
+        rated.map(|(number, drawing)| self.standing(number, drawing, shown.contains(&number))).collect()
     }
 
-    /// What a drawing's painting depends on, as it stands.
-    pub(super) fn standing(&self, number: u16, drawing: &Drawing) -> Rated {
-        Rated {
-            number,
-            contents: drawing.contents.clone(),
-            rate: drawing.rate_in_force(self.default_rate),
-            visible: self.shown_up_the_chain(number),
-        }
+    /// What a drawing's painting depends on, as it stands; `visible`
+    /// whether it is shown with every drawing up its parent chain.
+    pub(super) fn standing(&self, number: u16, drawing: &Drawing, visible: bool) -> Rated {
+        Rated { number, contents: drawing.contents.clone(), rate: drawing.rate_in_force(self.default_rate), visible }
     }
 
     /// Whether a drawing's painting is owed since `before`, a list in
     /// order of number of drawings as they stood: it is not in the list,
     /// its contents or its rate in force changed, or it became visible
     /// (DEC-6382 item 2). A drawing that only moved, changed parent, clip
-    /// or depth goes on as it was.
-    pub(super) fn starts_since(&self, before: &[Rated], number: u16, drawing: &Drawing) -> bool {
+    /// or depth goes on as it was. `visible`: whether it is now shown with
+    /// every drawing up its parent chain.
+    pub(super) fn starts_since(&self, before: &[Rated], number: u16, drawing: &Drawing, visible: bool) -> bool {
         let was = before.binary_search_by_key(&number, |rated| rated.number).ok().and_then(|at| before.get(at));
         was.is_none_or(|was| {
             !Contents::ptr_eq(&was.contents, &drawing.contents)
                 || was.rate != drawing.rate_in_force(self.default_rate)
-                || (!was.visible && self.shown_up_the_chain(number))
+                || (!was.visible && visible)
         })
     }
 
@@ -533,8 +548,11 @@ impl Scene {
             return;
         }
         let default_rate = self.default_rate;
+        let shown = self.shown_drawings();
         for (number, drawing) in self.committed.drawings() {
-            if drawing.rate_in_force(default_rate) != 0 && self.starts_since(before, number, drawing) {
+            if drawing.rate_in_force(default_rate) != 0
+                && self.starts_since(before, number, drawing, shown.contains(&number))
+            {
                 self.starting.insert(number);
             }
         }
