@@ -23,6 +23,7 @@ mod syntax;
 mod text;
 mod write;
 
+pub(crate) use frames::Command;
 pub(crate) use lettering::LOADABLE_SETS;
 pub(crate) use numbered::{Attribute, Clip, Frames, Line, Operation, frame_entry};
 pub(crate) use state::{Machine, Reading, Role};

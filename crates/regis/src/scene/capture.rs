@@ -284,6 +284,49 @@ mod tests {
         assert_eq!(taken(b"W(I(;D(E)"), Some(b"W(I(;".to_vec()));
     }
 
+    /// Every fragment the public reader finds at rest, with no `D` at
+    /// command level and no macrograph definition, is taken whole as a
+    /// drawing's contents and ends where the drawing's own `D(E)` is:
+    /// what the script API's raw escape relies on
+    /// (neoteletext-common `docs/script-api.md` section 6.3).
+    #[test]
+    fn a_fragment_the_reader_finds_at_rest_is_framed_exactly() {
+        const ALPHABET: &[u8] = b"DdEe()[]'\"@:;.,VTSFWL0123 -+Ax";
+        const FRAGMENTS: usize = 50_000;
+        const MOST_BYTES: usize = 24;
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            usize::try_from(seed % (1 << 16)).unwrap()
+        };
+        let mut framed = 0;
+        for _ in 0..FRAGMENTS {
+            let length = next() % MOST_BYTES;
+            let fragment: Vec<u8> = (0..length).map(|_| ALPHABET[next() % ALPHABET.len()]).collect();
+            let mut reader = crate::Reader::new();
+            let mut refused = false;
+            let mut found = |part| {
+                refused |= matches!(part, crate::Part::Command { letter: b'D', .. } | crate::Part::Definition(_));
+            };
+            reader.read(&fragment, &mut found);
+            reader.finish(&mut found);
+            if refused || !reader.at_rest() {
+                continue;
+            }
+            framed += 1;
+            // The sender ends a string or number the fragment leaves
+            // waiting with a space, as the interpreter's lexer is ended.
+            let mut input = fragment.clone();
+            input.extend_from_slice(b" D(E)");
+            let mut expected = fragment.clone();
+            expected.push(b' ');
+            assert_eq!(taken(&input), Some(expected), "{:?}", alloc::string::String::from_utf8_lossy(&fragment));
+        }
+        assert!(framed > FRAGMENTS / 20, "only {framed} fragments were at rest");
+    }
+
     #[test]
     fn another_d_operation_is_noted_and_the_contents_run_on() {
         let mut capture = Capture::new(Some(1));
