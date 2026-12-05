@@ -6,8 +6,11 @@ use crate::limits::{MAX_COORDINATE, MIN_COORDINATE};
 /// Thousandths kept of a number, so half-degrees can be rounded.
 const MILLI: i64 = 1000;
 /// The largest magnitude carried while digits arrive; far above any use.
+/// Outside REQ-7743: it binds no author, since values are truncated to 16
+/// bits (manual chapter 1); a guard on the arithmetic.
 const MAGNITUDE_CAP: i64 = 1_000_000_000_000;
 /// Exponents beyond this cannot change the clamped result.
+/// Outside REQ-7743, as [`MAGNITUDE_CAP`].
 const EXPONENT_CAP: i32 = 40;
 const TEN: i64 = 10;
 

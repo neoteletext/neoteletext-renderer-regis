@@ -17,7 +17,7 @@ mod watch;
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 
-use animation::Written;
+pub(crate) use animation::Written;
 pub use animation::{AnimationState, CommittedDrawing, ForcedLook, Rectangle};
 use capture::{Capture, Captured};
 pub use picture::{Pick, Picture};
@@ -28,7 +28,7 @@ use watch::{Watch, Watched};
 use crate::event::{CommitError, Event};
 use crate::font::{Font, Loadable};
 use crate::limits::{
-    MAX_ANIMATED_DRAWINGS, MAX_DRAWING_CONTENT_BYTES, MAX_STAGED_BYTES, MAX_WATCHED_PAINTINGS, MOST_DRAWINGS_HELD,
+    ANIMATED_ENTRY_BYTES, MAX_DRAWING_CONTENT_BYTES, MAX_STAGED_BYTES, MAX_WATCHED_PAINTINGS, MOST_DRAWINGS_HELD,
     held_allocation, ordered_map_entry_bytes, ordered_map_root_bytes,
 };
 use crate::machine::{LOADABLE_SETS, Machine, Operation, Role};
@@ -74,21 +74,16 @@ pub struct ViewerState {
 /// start.
 const PAINTING_ENTRY_BYTES: usize = ordered_map_entry_bytes(size_of::<u16>(), size_of::<u64>())
     .saturating_add(ordered_map_entry_bytes(size_of::<u16>(), 0));
-/// The memory one animated drawing's entry holds in the animation state
-/// and in an open batch's record of what it wrote over.
-const ANIMATED_ENTRY_BYTES: usize = ordered_map_entry_bytes(size_of::<u16>(), size_of::<AnimationState>())
-    .saturating_add(ordered_map_entry_bytes(size_of::<u16>(), size_of::<Written>()));
 
 /// The most the list of watched drawings holds (DEC-7031 item 2).
 const MOST_WATCHED_BYTES: usize = held_allocation(MAX_WATCHED_PAINTINGS.saturating_mul(size_of::<(u16, Watch)>()));
 
 /// The most the receiver's per-drawing painting state can hold: every
-/// drawing a scene can hold being painted, every animated drawing and
-/// every watched one.
+/// drawing a scene can hold being painted and holding animation state,
+/// and every watched one.
 pub(crate) const fn most_painting_state_bytes() -> usize {
     MOST_DRAWINGS_HELD
-        .saturating_mul(PAINTING_ENTRY_BYTES)
-        .saturating_add(MAX_ANIMATED_DRAWINGS.saturating_mul(ANIMATED_ENTRY_BYTES))
+        .saturating_mul(PAINTING_ENTRY_BYTES.saturating_add(ANIMATED_ENTRY_BYTES))
         .saturating_add(MOST_WATCHED_BYTES)
 }
 
@@ -133,8 +128,8 @@ pub(crate) struct Scene {
     /// Replays drawings' contents; it holds the committed tables.
     player: Interpreter,
     viewer: ViewerState,
-    /// The receiver's animation state, by drawing: at most
-    /// [`MAX_ANIMATED_DRAWINGS`](crate::limits::MAX_ANIMATED_DRAWINGS).
+    /// The receiver's animation state, by drawing: only of committed
+    /// drawings, each charged [`ANIMATED_ENTRY_BYTES`].
     animation: BTreeMap<u16, AnimationState>,
     /// The ticks each drawing being painted gradually has been painting
     /// (DEC-6382). A drawing not here is painted whole.
@@ -293,10 +288,14 @@ impl Scene {
                     self.fail(base, error, drawing);
                 }
             }
-            Operation::Set(drawing, attribute) => match self.staged.set(drawing, attribute) {
-                Ok(()) => self.note_written(drawing, attribute),
-                Err(error) => self.fail(base, error, drawing),
-            },
+            Operation::Set(drawing, attribute) => {
+                // A batch that fails forgets what it wrote over, so the note
+                // may come first.
+                self.note_written(drawing, &attribute);
+                if let Err(error) = self.staged.set(drawing, attribute) {
+                    self.fail(base, error, drawing);
+                }
+            }
             Operation::Delete(drawing) => {
                 self.staged.delete(drawing);
                 self.note_deleted();
@@ -304,7 +303,7 @@ impl Scene {
             Operation::DeleteAll => {
                 // `D(Z)` deletes drawings; the title is the picture's, not a
                 // drawing's, and stays.
-                let title = self.staged.title;
+                let title = core::mem::take(&mut self.staged.title);
                 self.staged = Stage::default();
                 self.staged.title = title;
                 self.note_deleted();

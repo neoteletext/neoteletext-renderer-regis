@@ -4,12 +4,14 @@
 //! The interpreter only reads the operations here and queues them; the
 //! scene (`crate::scene`) carries them out.
 
+use alloc::boxed::Box;
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use super::Machine;
 use super::frames::Context;
 use crate::lexer::Token;
-use crate::limits::{LAYERS, MAX_DRAWING_NUMBER, MAX_LABEL_BYTES, MAX_OBJECT_FRAMES, MAX_PAINT_RATE, MAX_TITLE_BYTES};
+use crate::limits::{LAYERS, MAX_DRAWING_NUMBER, MAX_FRAME_ENTRIES, MAX_PAINT_RATE};
 use crate::number::Number;
 
 /// A clip rectangle, relative to its drawing's origin.
@@ -23,85 +25,81 @@ pub(crate) struct Clip {
 
 /// A drawing's frame list, `F(...)`: the drawings of which one is painted
 /// in its place, chosen by the frame in force (animation.md, ANIM-10).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// It is held at its length, and charged so (`DRAWING_EXTRAS_BYTES` and
+/// [`Frames::held_bytes`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Frames {
-    numbers: [u16; MAX_OBJECT_FRAMES],
-    count: usize,
+    numbers: Box<[u16]>,
 }
 
 impl Frames {
     /// The entries, in order; none when the drawing has no frame list.
     pub(crate) fn entries(&self) -> &[u16] {
-        self.numbers.get(..self.count).unwrap_or(&[])
+        &self.numbers
     }
 
-    /// The entry a frame number names: an entry beyond the list is its
-    /// last (ANIM-10). `None` without a list.
-    pub(crate) fn entry(&self, frame: u8) -> Option<u16> {
-        let entries = self.entries();
-        entries.get(usize::from(frame)).or(entries.last()).copied()
-    }
-
-    /// Adds an entry; false, and nothing added, when the list is full.
-    fn push(&mut self, number: u16) -> bool {
-        let Some(slot) = self.numbers.get_mut(self.count) else { return false };
-        *slot = number;
-        self.count = self.count.saturating_add(1);
-        true
+    /// The memory its entries hold: none for no list.
+    pub(crate) fn held_bytes(&self) -> usize {
+        match self.numbers.len() {
+            0 => 0,
+            entries => crate::limits::held_allocation(entries.saturating_mul(size_of::<u16>())),
+        }
     }
 }
 
-/// The longest text a [`Line`] holds: a label or a title, which share one
-/// bound.
-const MAX_LINE_BYTES: usize = MAX_LABEL_BYTES;
-const _: () = assert!(MAX_TITLE_BYTES == MAX_LINE_BYTES);
+/// The entry of a frame list a frame number names: an entry beyond the
+/// list is its last (ANIM-10). `None` without a list.
+pub(crate) fn frame_entry(entries: &[u16], frame: u8) -> Option<u16> {
+    entries.get(usize::from(frame)).or(entries.last()).copied()
+}
 
-/// One short line of plain text a picture carries and never draws: a
-/// drawing's label (`U`) or the picture's title (`D(T...)`), DEC-6638 items
-/// 3 and 6. Its bytes are those of a v1 quoted string as the lexer keeps
-/// them (`lexer/scan.rs`, `is_text`: printable ASCII and the right half of
-/// the 8-bit code, 10/0 to 15/15); they are read as ISO/IEC 8859-1, which
-/// the right half of the VT340's DEC Multinational set largely follows.
-/// Empty for none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One line of plain text a picture carries and never draws: a drawing's
+/// label (`U`) or the picture's title (`D(T...)`), DEC-6638 items 3 and 6.
+/// Its bytes are those of a v1 quoted string as the lexer keeps them
+/// (`lexer/scan.rs`, `is_text`: printable ASCII and the right half of the
+/// 8-bit code, 10/0 to 15/15); they are read as ISO/IEC 8859-1, which the
+/// right half of the VT340's DEC Multinational set largely follows. It is
+/// bounded as every quoted string is, by
+/// [`MAX_STRING_BYTES`](crate::limits::MAX_STRING_BYTES), and held at its
+/// length. Empty for none.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Line {
-    bytes: [u8; MAX_LINE_BYTES],
-    length: usize,
-}
-
-impl Default for Line {
-    fn default() -> Self {
-        Self { bytes: [0; MAX_LINE_BYTES], length: 0 }
-    }
+    bytes: Box<[u8]>,
 }
 
 impl Line {
-    /// The line a quoted string gives: `None` when it is longer than
-    /// [`MAX_LINE_BYTES`] or holds a control character (the lexer keeps
-    /// backspace, tab, line feed and carriage return in a string; a line
-    /// is spoken or shown as it stands and carries no command).
-    fn of(text: &[u8]) -> Option<Self> {
+    /// The line a quoted string gives: `None` when the lexer dropped bytes
+    /// of it past the string bound (`whole` false), or it holds a control
+    /// character (the lexer keeps backspace, tab, line feed and carriage
+    /// return in a string; a line is spoken or shown as it stands and
+    /// carries no command).
+    fn of(text: Vec<u8>, whole: bool) -> Option<Self> {
         let printable = text.iter().all(|byte| matches!(byte, 0x20..=0x7E | 0xA0..=0xFF));
-        let mut line = Self::default();
-        line.bytes.get_mut(..text.len())?.copy_from_slice(text);
-        line.length = text.len();
-        printable.then_some(line)
+        (whole && printable).then(|| Self { bytes: text.into_boxed_slice() })
     }
 
     /// The bytes, ISO/IEC 8859-1.
     pub(crate) fn bytes(&self) -> &[u8] {
-        self.bytes.get(..self.length).unwrap_or(&[])
+        &self.bytes
+    }
+
+    /// The memory it holds: none when it is empty.
+    pub(crate) fn held_bytes(&self) -> usize {
+        match self.bytes.len() {
+            0 => 0,
+            length => crate::limits::held_allocation(length),
+        }
     }
 
     /// The text: each byte is the Unicode character of the same number, as
     /// ISO/IEC 8859-1 maps them. `None` when the line is empty.
     pub(crate) fn text(&self) -> Option<String> {
-        (self.length > 0).then(|| self.bytes().iter().map(|byte| char::from(*byte)).collect())
+        (!self.bytes.is_empty()).then(|| self.bytes().iter().map(|byte| char::from(*byte)).collect())
     }
 }
 
 /// One attribute of a numbered drawing, as `D(S n(...))` sets it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Attribute {
     X(i32),
     Y(i32),
@@ -130,11 +128,7 @@ pub(crate) enum Attribute {
 }
 
 /// One `D` operation, in the order read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(
-    clippy::large_enum_variant,
-    reason = "a frame list is 34 bytes and a label 72; operations are read and dropped one batch at a time"
-)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Operation {
     /// `D(B n)`: the contents of drawing `n` follow; `None` when the
     /// operation was malformed, and the contents are then thrown away.
@@ -175,7 +169,7 @@ enum Alone {
 }
 
 /// What has been read of the `D` command in progress.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Numbered {
     /// Its parenthesis is open.
     open: bool,
@@ -191,8 +185,8 @@ pub(crate) struct Numbered {
     target: u16,
     /// The clip rectangle being read: x, y, width, height.
     clip: [i32; 4],
-    /// The frame list being read.
-    frames: Frames,
+    /// The frame list being read: at most [`MAX_FRAME_ENTRIES`].
+    pub(super) frames: Vec<u16>,
 }
 
 /// A drawing number: 1 to 65,535.
@@ -265,11 +259,11 @@ impl Machine {
 
     /// A token directly inside `D(...)`.
     pub(super) fn drawing_option(&mut self, token: &Token) {
-        if let Token::Text(text) = token {
+        if let Token::Text { bytes, whole } = token {
             // `T'...'`: the picture's title.
             let letter = self.syntax.option_letter();
             self.syntax.set_option_letter(0);
-            match Line::of(text) {
+            match Line::of(bytes.clone(), *whole) {
                 Some(title) if letter == b'T' => self.operations.push(Operation::Title(title)),
                 _ => self.malformed_drawing(),
             }
@@ -343,12 +337,12 @@ impl Machine {
 
     /// A token inside `D(S n(...))`.
     pub(super) fn drawing_attribute(&mut self, token: &Token) {
-        if let Token::Text(text) = token {
+        if let Token::Text { bytes, whole } = token {
             // `U'...'`: the label, `U` for what a screen reader utters, since
             // `L` is the depth.
             let letter = self.syntax.option_letter();
             self.syntax.set_option_letter(0);
-            match Line::of(text) {
+            match Line::of(bytes.clone(), *whole) {
                 Some(label) if letter == b'U' => {
                     self.operations.push(Operation::Set(self.numbered.target, Attribute::Label(label)));
                 }
@@ -398,7 +392,7 @@ impl Machine {
                 self.syntax.open(Context::DrawingClip);
             }
             Token::Open if self.syntax.option_letter() == b'F' => {
-                self.numbered.frames = Frames::default();
+                self.numbered.frames = Vec::new();
                 self.syntax.open(Context::DrawingFrames);
             }
             Token::Open => {
@@ -413,11 +407,12 @@ impl Machine {
     pub(super) fn drawing_frames(&mut self, token: &Token) {
         match *token {
             Token::Number(number) => {
-                // A frame is a drawing, never "none"; a seventeenth is
-                // one more than a list holds (ANIM-10).
-                let added = drawing_number(number).is_some_and(|drawing| self.numbered.frames.push(drawing));
-                if !added {
-                    self.malformed_drawing();
+                // A frame is a drawing, never "none"; an entry no frame
+                // number can name is one more than a list holds.
+                let frames = &mut self.numbered.frames;
+                match drawing_number(number) {
+                    Some(drawing) if frames.len() < MAX_FRAME_ENTRIES => frames.push(drawing),
+                    _ => self.malformed_drawing(),
                 }
             }
             Token::Comma => {}
@@ -432,11 +427,13 @@ impl Machine {
     /// `)` of `F(...)`.
     pub(super) fn close_drawing_frames(&mut self) {
         self.syntax.set_option_letter(0);
-        let frames = self.numbered.frames;
-        // `F()` names no frame: a list has 1 to 16, and none is `F0`.
-        if frames.entries().is_empty() {
+        let frames = core::mem::take(&mut self.numbered.frames);
+        // `F()` names no frame: a list has at least one entry, and none is
+        // `F0`.
+        if frames.is_empty() {
             self.malformed_drawing();
         } else {
+            let frames = Frames { numbers: frames.into_boxed_slice() };
             self.operations.push(Operation::Set(self.numbered.target, Attribute::Frames(frames)));
         }
     }

@@ -20,8 +20,10 @@ pub(crate) enum Token {
     Resync,
     /// A bracketed extent.
     Extent(Extent),
-    /// A quoted string, quotes removed.
-    Text(Vec<u8>),
+    /// A quoted string, quotes removed: at most
+    /// [`MAX_STRING_BYTES`](crate::limits::MAX_STRING_BYTES) of it are
+    /// kept, and `whole` is false when bytes past them were dropped.
+    Text { bytes: Vec<u8>, whole: bool },
     /// A number inside an option.
     Number(Number),
     /// A bare digit at command level: a pixel vector.

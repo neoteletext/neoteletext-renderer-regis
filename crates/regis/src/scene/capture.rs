@@ -49,6 +49,7 @@ enum Load {
 
 /// The bytes a definition's store first takes room for: a short drawing's
 /// contents, so that it grows a few times and not at every byte.
+/// Outside REQ-7743: a first allocation's size, which limits nothing.
 const FIRST_CAPTURE_BYTES: usize = 64;
 
 /// A definition being received.
@@ -219,7 +220,7 @@ impl Capture {
             Token::Letter(letter) if self.depth == 0 && begins_command(letter) => {
                 self.load = if letter == b'L' { Load::Command } else { Load::No };
             }
-            Token::Text(ref text) if self.depth == 0 && self.load != Load::No => {
+            Token::Text { bytes: ref text, .. } if self.depth == 0 && self.load != Load::No => {
                 self.load = if text.is_empty() { Load::Command } else { Load::Cell };
             }
             _ => {}

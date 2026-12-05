@@ -5,15 +5,18 @@
 
 use std::collections::BTreeMap;
 
-use regis::limits::MAX_CYCLING_OBJECTS;
 use regis::{AnimationState, ForcedLook, Terminal};
 
 /// The most ticks one run plays (ANIM-18).
+/// REQ-7743 item 2: the images the tool writes, ten minutes at 60 ticks a
+/// second (ANIM-18).
 pub(crate) const MAX_TICKS: u32 = 36_000;
 /// The longest period of a cycle, in ticks (ANIM-6).
+/// REQ-7743 item 4: ANIM-6's period, as the engine states it today.
 const MAX_PERIOD: u32 = 3600;
-/// The highest frame number (ANIM-6).
-const LAST_FRAME: u8 = 15;
+/// The highest frame number: the byte the animation state holds it in
+/// (ANIM-6; the engine's `MAX_FRAME`, widened by TODO-7749).
+const LAST_FRAME: u8 = u8::MAX;
 /// The highest layer (ANIM-6).
 const TOP_LAYER: u8 = 3;
 /// The highest forced look: the alternative look (ANIM-6).
@@ -164,8 +167,9 @@ impl Cycle {
 pub(crate) struct Player {
     states: BTreeMap<u16, AnimationState>,
     cycles: BTreeMap<u16, Cycle>,
-    /// Operations that did nothing: their drawing does not exist, or a
-    /// limit was reached.
+    /// Operations that did nothing: their drawing does not exist, or the
+    /// renderer refused the state (showing a hidden drawing past the cap on
+    /// one repaint).
     pub(crate) ignored: u32,
 }
 
@@ -197,11 +201,9 @@ impl Player {
                 self.cycles.remove(&drawing);
             }
             Operation::Cycle { first, last, period, once } => {
-                // A 17th cycle does nothing and is counted (ANIM-14).
-                if self.cycles.len() >= MAX_CYCLING_OBJECTS && !self.cycles.contains_key(&drawing) {
-                    self.ignored = self.ignored.saturating_add(1);
-                    return;
-                }
+                // Any drawing may cycle: a receiver paces the repainting
+                // with its repaint meter (REQ-6368, ANIM-16), and the
+                // cycles held are bounded by the script's own lines.
                 self.cycles.insert(drawing, Cycle { first, last, period, once, start: tick.saturating_add(1) });
             }
             Operation::StopCycle => {
@@ -246,8 +248,8 @@ impl Player {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cycle, Operation, Timed, parse};
-    use regis::ForcedLook;
+    use super::{Cycle, Operation, Player, Timed, parse};
+    use regis::{ForcedLook, Screen, Terminal};
 
     #[test]
     fn every_operation_is_read() {
@@ -285,7 +287,7 @@ mod tests {
             "0 look 1 4",
             "0 order 1 4 0",
             "0 order 1 keep 128",
-            "0 frame 1 16",
+            "0 frame 1 256",
             "0 cycle 1 3 2 6",
             "0 cycle 1 0 3 0",
             "0 cycle 1 0 3 3601",
@@ -299,6 +301,35 @@ mod tests {
             assert!(parse(bad).unwrap_err().starts_with("line 1: "), "{bad}");
         }
         assert!(parse("5 show 1\n4 show 1").unwrap_err().starts_with("line 2: "));
+    }
+
+    #[test]
+    fn every_drawing_may_cycle_at_once() {
+        // 17 cycles, past the 16 a count once allowed: the receiver's
+        // repaint meter paces them now (REQ-6368, ANIM-16).
+        let sets: Vec<String> = (1..=17).map(|number| format!("S{number}(X{number})")).collect();
+        let mut terminal = Terminal::new();
+        let mut screen = Screen::new();
+        let _ = terminal.feed_regis(&mut screen, format!("D({},C)", sets.join(",")).as_bytes());
+        let mut player = Player::default();
+        let cycle = Operation::Cycle { first: 0, last: 3, period: 1, once: false };
+        for drawing in 1..=17 {
+            player.apply(&mut terminal, 0, Timed { tick: 0, drawing, operation: cycle });
+        }
+        player.tick(&mut terminal, 3);
+        assert_eq!(player.ignored, 0);
+        for drawing in 1..=17 {
+            assert_eq!(terminal.animation(drawing).map(|state| state.frame), Some(2), "{drawing}");
+        }
+    }
+
+    #[test]
+    fn a_frame_is_one_byte() {
+        // ANIM-6's frame number is the byte the animation state holds.
+        let frame = |line: &str| parse(line).map(|script| script[0].operation);
+        assert_eq!(frame("0 frame 1 255"), Ok(Operation::Frame(255)));
+        assert_eq!(frame("0 cycle 1 16 255 6"), Ok(Operation::Cycle { first: 16, last: 255, period: 6, once: false }));
+        assert!(frame("0 frame 1 256").is_err());
     }
 
     #[test]

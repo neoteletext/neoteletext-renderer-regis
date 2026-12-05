@@ -40,6 +40,8 @@ pub enum Level {
 }
 
 /// Rewriting stops once a pass saves nothing, or after this many passes.
+/// REQ-7743 item 2: the processor time of the author's own tool; not
+/// measured.
 const MAX_PASSES: usize = 4;
 
 fn pass(input: &[u8], level: Level) -> Vec<u8> {

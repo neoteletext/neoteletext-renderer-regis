@@ -113,8 +113,8 @@ impl Machine {
                 self.extent_argument(screen, command, extent);
             }
             (Token::Digit(digit), Some(command)) => self.digit_argument(screen, command, digit),
-            (Token::Text(text), Some(Command::Text)) => self.draw_string(screen, &text),
-            (Token::Text(text), Some(Command::Load)) => self.begin_cell(&text),
+            (Token::Text { bytes: text, .. }, Some(Command::Text)) => self.draw_string(screen, &text),
+            (Token::Text { bytes: text, .. }, Some(Command::Load)) => self.begin_cell(&text),
             (Token::Hex(value), Some(Command::Load)) => self.cell_digit(value),
             (Token::Comma, Some(Command::Load)) => self.cell_separator(),
             (Token::Symbol(byte), _) => self.note_fault(errors::IGNORED_CHARACTER, byte),

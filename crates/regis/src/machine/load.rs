@@ -39,7 +39,7 @@ impl Machine {
                 Ok(alphabet @ 0..=LOADABLE_SETS) => self.characters.loading = alphabet,
                 _ => self.note_fault(errors::ALPHABET_RANGE, 0),
             },
-            Token::Text(ref name) if self.syntax.option_letter() == b'A' => {
+            Token::Text { bytes: ref name, .. } if self.syntax.option_letter() == b'A' => {
                 if let Some(alphabet) = self.characters.loading_set() {
                     alphabet.set_name(name);
                 }

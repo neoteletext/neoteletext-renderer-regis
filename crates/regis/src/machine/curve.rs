@@ -7,8 +7,8 @@ use super::Machine;
 use super::frames::Context;
 use crate::geometry::Point;
 use crate::lexer::Token;
-use crate::limits::{ARC_STEP_COST, CURVE_WINDOW};
-use crate::raster::{arc_points, span_points};
+use crate::limits::{ARC_STEP_COST, CURVE_PIECE_COST, CURVE_WINDOW};
+use crate::raster::{arc_points, span_pieces, span_points};
 use crate::surface::Screen;
 
 /// A whole circle, the arc drawn when no angle is given.
@@ -142,6 +142,13 @@ impl Machine {
 
         if let Some(fill) = &mut self.fill {
             fill.vertex(window[1]);
+        }
+        // Each piece is an evaluation of the cubic whether or not it draws
+        // a pixel, so the pieces are paid for before they are taken, as an
+        // arc's steps are (SOLVEDSECURITYISSUES 007).
+        let pieces = u64::try_from(span_pieces(window)).unwrap_or(u64::MAX);
+        if !self.work.spend(CURVE_PIECE_COST.saturating_mul(pieces)) {
+            return;
         }
         let mut from = window[1];
         span_points(window, |to| {

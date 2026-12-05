@@ -172,10 +172,11 @@ impl Terminal {
     /// change damaged; the picture is that of a scene committed with those
     /// values. A state that sets nothing clears the drawing's state.
     ///
-    /// At most [`MAX_ANIMATED_DRAWINGS`](crate::limits::MAX_ANIMATED_DRAWINGS)
-    /// drawings hold state at once. It returns false when the state was
-    /// not kept as given: the drawing does not exist or the table is full
-    /// (nothing is kept), or showing a drawing the stream hid would take
+    /// Any committed drawing may hold state, each charged
+    /// [`ANIMATED_ENTRY_BYTES`](crate::limits::ANIMATED_ENTRY_BYTES) in
+    /// [`Terminal::held_bytes`]. It returns false when the state was not
+    /// kept as given: the drawing does not exist (nothing is kept), or
+    /// showing a drawing the stream hid would take
     /// one repaint over [`MAX_REBUILD_WORK`](crate::limits::MAX_REBUILD_WORK)
     /// (the state is kept without its shown part).
     ///

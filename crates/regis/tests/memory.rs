@@ -6,10 +6,11 @@
 use std::fmt::Write as _;
 
 use regis::limits::{
-    DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES, MAX_DRAWING_CONTENT_BYTES, MAX_DRAWING_RECORD_BYTES, MAX_HELD_BYTES,
-    MAX_MACROGRAPH_BYTES, MOST_DRAWINGS_HELD,
+    ALLOCATION_OVERHEAD_BYTES, ANIMATED_ENTRY_BYTES, DRAWING_EXTRAS_BYTES, DRAWING_RECORD_BYTES,
+    MAX_DRAWING_CONTENT_BYTES, MAX_DRAWING_RECORD_BYTES, MAX_FRAME_ENTRIES, MAX_HELD_BYTES, MAX_MACROGRAPH_BYTES,
+    MAX_STRING_BYTES, MOST_DRAWINGS_HELD,
 };
-use regis::{CommitError, Event, Screen, Terminal, Validator};
+use regis::{AnimationState, CommitError, Event, Screen, Terminal, Validator};
 
 /// `D(S1,S2,...,Sn` with each drawing given `attributes`, unclosed.
 fn drawings(first: usize, last: usize, attributes: &str) -> String {
@@ -78,14 +79,18 @@ fn deleting_drawings_gives_their_records_back() {
 }
 
 #[test]
-fn a_label_or_a_frame_list_is_charged_once_given() {
-    let fits = MAX_DRAWING_RECORD_BYTES / (DRAWING_RECORD_BYTES + DRAWING_EXTRAS_BYTES);
+fn a_label_or_a_frame_list_is_charged_once_given_and_at_its_length() {
+    // A one-byte label and a one-entry frame list: the extras' allocation,
+    // the label's and the entry's.
+    let with_frames =
+        DRAWING_RECORD_BYTES + DRAWING_EXTRAS_BYTES + 2 * ALLOCATION_OVERHEAD_BYTES + 1 + size_of::<u16>();
+    let fits = MAX_DRAWING_RECORD_BYTES / with_frames;
     let mut validator = Validator::new();
     let events = feed(&mut validator, &format!("{}C)", drawings(1, fits, "(U'a',F(65000))")));
     assert_eq!(events, [Event::Committed(1)]);
     assert_eq!(validator.label(fits.try_into().unwrap()).as_deref(), Some("a"));
     let mut validator = Validator::new();
-    let events = feed(&mut validator, &format!("{}C)", drawings(1, fits + 1, "(U'a')")));
+    let events = feed(&mut validator, &format!("{}C)", drawings(1, fits + 1, "(U'a',F(65000))")));
     assert_eq!(failure(&events), Some((CommitError::Drawings, u16::try_from(fits + 1).unwrap())));
     // A label removed gives its memory back.
     let mut validator = Validator::new();
@@ -94,6 +99,42 @@ fn a_label_or_a_frame_list_is_charged_once_given() {
     assert_eq!(feed(&mut validator, "D(S1(U''),C)"), [Event::Committed(2)]);
     assert_eq!(validator.label(1), None);
     assert!(validator.held_bytes() + 2 * DRAWING_EXTRAS_BYTES <= labelled);
+    // The longest frame list is held at its length, in both scenes.
+    let mut validator = Validator::new();
+    assert_eq!(feed(&mut validator, "D(S1(F(2)),C)"), [Event::Committed(1)]);
+    let short = validator.held_bytes();
+    let list: Vec<String> = (2..2 + MAX_FRAME_ENTRIES).map(|number| number.to_string()).collect();
+    assert_eq!(feed(&mut validator, &format!("D(S1(F({})),C)", list.join(","))), [Event::Committed(2)]);
+    let long = validator.held_bytes();
+    assert!(long >= short + 2 * (MAX_FRAME_ENTRIES - 1) * size_of::<u16>(), "{long} against {short}");
+    // So is the longest label, and the title.
+    let mut validator = Validator::new();
+    assert_eq!(feed(&mut validator, "D(S1(U'a'),T'a',C)"), [Event::Committed(1)]);
+    let short = validator.held_bytes();
+    let longest = "a".repeat(MAX_STRING_BYTES);
+    assert_eq!(feed(&mut validator, &format!("D(S1(U'{longest}'),T'{longest}',C)")), [Event::Committed(2)]);
+    let long = validator.held_bytes();
+    assert!(long >= short + 4 * (MAX_STRING_BYTES - 1), "{long} against {short}");
+    assert!(long <= MAX_HELD_BYTES, "{long}");
+}
+
+#[test]
+fn animation_states_are_charged_for_each_drawing_that_holds_one() {
+    // 65 drawings, one past the count the states were once held to: each
+    // state is kept and held as memory, which is the bound now (REQ-7743
+    // item 2, DEC-7745).
+    let stream = format!("{}C)", drawings(1, 65, "(X1)"));
+    let mut terminal = Terminal::new();
+    let mut screen = Screen::new();
+    assert_eq!(terminal.feed_regis(&mut screen, stream.as_bytes()), [Event::Committed(1)]);
+    let without = terminal.held_bytes();
+    let state = AnimationState { position: Some((5, 5)), ..AnimationState::default() };
+    for number in 1..=65 {
+        assert!(terminal.set_animation(number, state), "{number}");
+    }
+    let with = terminal.held_bytes();
+    assert!(with >= without + 65 * ANIMATED_ENTRY_BYTES, "{with} held with states, {without} without");
+    assert!(with <= MAX_HELD_BYTES, "{with}");
 }
 
 #[test]

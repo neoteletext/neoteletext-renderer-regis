@@ -12,4 +12,4 @@ pub(crate) use arc::arc_points;
 pub(crate) use fill::fill_polygon;
 pub(crate) use ink::Ink;
 pub(crate) use painter::Painter;
-pub(crate) use spline::span_points;
+pub(crate) use spline::{span_pieces, span_points};

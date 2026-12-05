@@ -10,6 +10,7 @@ use crate::provided::{JoinedForm, ProvidedSet};
 use crate::text::TextControls;
 
 /// How many character sets a stream can load (manual chapter 8).
+/// REQ-7743 item 4: "Select Character Set", `<1 to 3>` (manual chapter 8).
 pub(crate) const LOADABLE_SETS: usize = 3;
 /// Loadable sets hold seven-bit characters only (manual chapter 7).
 const SEVEN_BITS: u8 = 0x7F;

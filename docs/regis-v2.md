@@ -94,7 +94,7 @@ Every numbered drawing has the same fourteen attributes. The hover look and the 
 | Pressed look | Another drawing to draw in its place while a button or a contact is pressed on it | None |
 | Layer | Which of the four layers a top-level drawing is drawn in, 0 to 3; a child is in its top-level ancestor's layer | 1 |
 | Alternative look | Another drawing to draw in its place while the receiver forces the alternative look | None |
-| Frame list | 1 to 16 drawings, of which the one numbered by the frame in force is drawn in its place | None |
+| Frame list | 1 to 256 drawings, of which the one numbered by the frame in force is drawn in its place | None |
 | Paint rate | How fast the receiver paints it, in hundreds of work units a second; 0 paints it at once | None: the receiver's default paint rate if it has one, else at once |
 | Label | What a screen reader speaks for it: one short line of plain text, never drawn | None |
 
@@ -224,7 +224,7 @@ Examples: `D(S40(G2,F(41,42,43,44)),S41(V0),S42(V0),S43(V0),S44(V0),C)` makes dr
 
 ### Animation state
 
-The receiver can set, for at most 64 numbered drawings at once, an animation state (`Terminal::set_animation`, `clear_animation`). Each part that is set is used in place of the committed attribute:
+The receiver can set, for any committed numbered drawing, an animation state (`Terminal::set_animation`, `clear_animation`). Each part that is set is used in place of the committed attribute:
 
 | Part | Stands in for |
 | --- | --- |
@@ -232,7 +232,7 @@ The receiver can set, for at most 64 numbered drawings at once, an animation sta
 | Position, x and y, signed 16-bit, relative to the parent | `X` and `Y` |
 | Layer, 0 to 3 | `G` |
 | Order, −128 to 127 | The depth, `L` |
-| Frame, 0 to 15 | — it chooses the entry of the frame list |
+| Frame, 0 to 255 | — it chooses the entry of the frame list |
 | Forced look: none, hover, pressed or alternative | — it chooses a look whatever the pointer does |
 
 - **The picture is, pixel for pixel and in the pick record, that of a scene committed with those values.** It is made by damage repaint under the repaint budget.
@@ -248,7 +248,7 @@ The receiver can set, for at most 64 numbered drawings at once, an animation sta
 The attribute `T<rate>` makes the receiver paint a drawing gradually, as a v1 picture appears while its bytes arrive (the owner's request of 16 November 2026; DEC-6382, accepted on 18 November 2026).
 
 - **The rate:** 0 paints the drawing at once. A rate from 1 to 32,767 paints what is drawn for the drawing itself (its own contents, or the source, look or frame drawn in its place, with that drawing's children) at `rate` × 100 work units a second: `T1` is a pen moving 100 pixels a second, `T50` 5,000.
-- **What a work unit is here:** a pixel a line or curve visits, the area of a fill or of a character cell, 4 for each degree of an arc, and 64 for each byte a macrograph call expands to. The 64 units a repaint pays for each byte of the contents themselves are not charged to the rate, so that a line's speed does not depend on how many digits its coordinates were written with.
+- **What a work unit is here:** a pixel a line or curve visits, the area of a fill or of a character cell, 4 for each degree of an arc, 4 for each straight piece of an interpolated curve (one piece for each 6 pixels of a span, at least 4), and 64 for each byte a macrograph call expands to. The 64 units a repaint pays for each byte of the contents themselves are not charged to the rate, so that a line's speed does not depend on how many digits its coordinates were written with.
 - **In order, and whole things whole:** the contents are painted from their start up to the first thing the work earned so far cannot pay for. A line appears pixel by pixel; a filled area or a character appears at once when all of its cost has been earned.
 - **When painting starts:** at the commit in which the drawing is new, its contents are defined again, its rate changes, or it becomes visible (itself or a drawing above it); and when the receiver's animation state shows it. A commit that only moves, re-parents, clips or reorders it does not start it again, and a drawing that has finished stays whole.
 - **Children wait.** A child of a drawing still being painted does not appear until the parent has finished; then each child starts, at its own rate, or at once if it has none. When a drawing's painting starts, that of the drawings below it starts with it. Drawings with no common ancestor paint at the same time.
@@ -287,21 +287,17 @@ A page may state a line speed at which its picture is painted, as if its bytes w
 
 `regis-render --frames` shows both: `--default-rate N` sets the default paint rate, and `--pace BYTES/TICKS` feeds the input at that pace from tick 0, where otherwise all of it is read before tick 0.
 
-### The animation budget
+### Animation bounds
 
-Beside the repaint budget, a receiver holds a page to these (`regis::limits`), slowing the animation and never the viewer's input when one would be passed:
+Animation is bounded by the repaint budget (`REPAINT_WORK_PER_SECOND`, REQ-6368), which paces it: a frame whose turn passes unpainted is skipped (ANIM-16), and the viewer's input is never slowed. The per-tick pixel and work figures once listed here were enforced nowhere and were removed on 4 December 2026 (DEC-7745). The constants (`regis::limits`):
 
 | Constant | Value |
 | --- | --- |
 | `LAYERS` | 4 |
-| `MAX_ANIMATED_DRAWINGS` | 64 drawings holding animation state at once |
-| `MAX_CYCLING_OBJECTS` | 16 drawings cycling their frames at once |
-| `MAX_OBJECT_FRAMES` | 16 entries in a frame list |
-| `MAX_ANIMATION_PIXELS_PER_TICK` | 192,000 pixels repainted for animation in one tick: half a picture |
-| `ANIMATION_WORK_PER_TICK` | 3,333,333 work units a tick: a sixtieth of the repaint budget's second, taken from it |
+| `MAX_FRAME_ENTRIES` | 256 entries in a frame list: as many as the one-byte frame number names; the list is held at its length against the records cap |
 | `PAINT_RATE_UNIT` | 100 work units a second for each unit of `T` |
 
-The renderer enforces the first, second and fourth. The others are the receiver's to keep, since they are about time, which the renderer does not have. All are starting values, to be confirmed by measurement.
+The renderer enforces the first two; the third is the paint rate's unit. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`).
 
 ## Provided character sets
 
@@ -410,16 +406,16 @@ This section fixes the syntax of `D`. It follows v1 conventions: options in pare
 | `C` | Clip rectangle | `C(X<int>,Y<int>,W<int>,H<int>)`, or `C0` for none | None |
 | `G` | Layer (group) | 0 to 3 | 1 |
 | `N` | Alternative look | Drawing number, or 0 for none | 0 |
-| `F` | Frame list | `F(<n>,<n>,…)`: 1 to 16 drawing numbers from 1 to 65,535, with commas between; or `F0` for none | None |
+| `F` | Frame list | `F(<n>,<n>,…)`: 1 to 256 drawing numbers from 1 to 65,535, with commas between; or `F0` for none | None |
 | `T` | Paint rate (time) | 0 to 32,767 | None (unset) |
-| `U` | Label (utterance) | A quoted string, as v1 quotes one (`'…'` or `"…"`, the quote doubled inside): at most 64 bytes of plain text, or `''` for none | None |
+| `U` | Label (utterance) | A quoted string, as v1 quotes one (`'…'` or `"…"`, the quote doubled inside): at most 1,024 bytes of plain text (`MAX_STRING_BYTES`), or `''` for none | None |
 
 - Attribute values are 16-bit signed integers, the size v1 uses for coordinates ([chapter 1](https://vt100.net/docs/vt3xx-gp/chapter1.html)).
 - A sign is part of the value and never means a relative move. Bracketed coordinates are not used in `D`, because in v1 a signed number in brackets is relative.
 - Attributes not named in an `S` are left unchanged.
 - The letters were chosen among those `D` had left: `G` for group, since `L` is the depth; `N` for the alternative look, since `A` is the pressed look; `T` for time; `U` for the label, what a screen reader utters, since `L` is the depth.
-- **Labels and titles are plain text** of at most 64 bytes (`MAX_LABEL_BYTES` and `MAX_TITLE_BYTES` in `regis::limits`): the bytes a v1 quoted string keeps (printable ASCII and 10/0 to 15/15; the lexer drops other control characters and 8/0 to 9/15 as v1 does in any string), read as ISO/IEC 8859-1, with no backspace, tab, line feed or carriage return. A longer one, or one holding those four, is malformed and fails the batch with code 7, as does a string after any other letter. Text in other scripts waits for the Unicode text runs of DEC-6638 item 5.
-- Out of range, a value is malformed and fails the batch with code 7: a label or title as above, a layer above 3, a rate above 32,767 or below 0, a reference above 65,535, `F` with any number but 0, an empty `F()`, a frame of 0 or above 65,535, a seventeenth frame, or anything in `F(…)` but numbers and commas.
+- **Labels and titles are plain text** of at most 1,024 bytes, the bound of every quoted string (`MAX_STRING_BYTES` in `regis::limits`), each held and charged at its length (a label against the records cap): the bytes a v1 quoted string keeps (printable ASCII and 10/0 to 15/15; the lexer drops other control characters and 8/0 to 9/15 as v1 does in any string), read as ISO/IEC 8859-1, with no backspace, tab, line feed or carriage return. A longer one, or one holding those four, is malformed and fails the batch with code 7, as does a string after any other letter. Text in other scripts waits for the Unicode text runs of DEC-6638 item 5.
+- Out of range, a value is malformed and fails the batch with code 7: a label or title as above, a layer above 3, a rate above 32,767 or below 0, a reference above 65,535, `F` with any number but 0, an empty `F()`, a frame of 0 or above 65,535, a 257th frame, or anything in `F(…)` but numbers and commas.
 
 ### Failed commits
 
@@ -457,7 +453,7 @@ There is no garbage collection. Lifetimes are explicit and memory is bounded by 
 **Bounds**
 
 - Six caps: number of drawings, total bytes of stored contents, total bytes of the drawings' records, bytes of staged operations awaiting commit, chain depth, and rendering work per repaint. A commit that would exceed a cap is rejected whole and the failure reported to the caller.
-- No pixels are kept per drawing. The renderer holds contents as text plus fixed-size bitmaps (base pages, screen, pick record), the staged batch, an off-screen frame and the committed table copy. Its memory is bounded by the contents cap and the records cap, each held at most twice (the committed and the staged scene), and a constant: `MAX_HELD_BYTES` in `regis::limits`, about 22 MB on a 64-bit target, besides the font and provided sets the caller gives. `Terminal::held_bytes` and `Validator::held_bytes` report what one holds, as an upper bound, for a caller that keeps many to count.
+- No pixels are kept per drawing. The renderer holds contents as text plus fixed-size bitmaps (base pages, screen, pick record), the staged batch, an off-screen frame and the committed table copy. Its memory is bounded by the contents cap and the records cap, each held at most twice (the committed and the staged scene), and a constant: `MAX_HELD_BYTES` in `regis::limits`, about 24 MB on a 64-bit target, besides the font and provided sets the caller gives. `Terminal::held_bytes` and `Validator::held_bytes` report what one holds, as an upper bound, for a caller that keeps many to count.
 - An application that creates and never deletes reaches the cap and its commits are rejected. It cannot harm the renderer.
 
 Starting values, to be confirmed by measurement. They are derived from the platform proposal's figures: paintings of 30 to 150 KB, and a full repaint of a 53 to 88 KB painting in 27 to 53 ms (roughly 0.5 to 0.6 ms per KB).
@@ -465,7 +461,7 @@ Starting values, to be confirmed by measurement. They are derived from the platf
 | Cap | Value | Reasoning |
 | --- | --- | --- |
 | Drawings | 65,535 | Fixed by the number range |
-| Drawings' records | 4 MB, each drawing charged the memory its record holds (273 bytes on a 64-bit target, 144 more once it has a label or a frame list): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
+| Drawings' records | 4 MB, each drawing charged the memory its record holds (281 bytes on a 64-bit target, 64 more once it has a label or a frame list, and a frame list's entries and a label's bytes at their length): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
 | Stored contents | 4 MB | About 25 times the largest measured painting |
 | Staged operations | 8 MB | Sending a whole scene at once is one commit holding: the contents plus up to about 3.4 MB of wrappers and attributes (65,535 drawings at roughly 50 bytes each) |
 | Chain depth | 16 | Parent and source links counted together: the nesting reached while drawing. Matches v1 macrograph nesting |
@@ -520,7 +516,7 @@ Animation added these (18 November 2026), in `crates/regis/tests/animation.rs`, 
 9. **Bounding rectangles.** Every pixel a drawing writes lies inside its rectangle.
 10. **Golden image sequences.** `regis-render --frames` plays five fixtures (the attributes' examples, the same drawings in each layer and order, a four-frame cycle by both formulas, a drawing with two children painted at their rates), and each image's checksum is held to `crates/regis-render/tests/golden/sequences.txt`, which carries a format version.
 11. **The cost of a move.** Moving a 20-pixel drawing 4 pixels over a background drawing and 30 others, measured on 18 November 2026: 1,178,384 work units and 5.4 ms (release build) by a commit with the whole picture rebuilt; 8,965 work units on average, 10,996 at most, and 37 microseconds by animation state. The work is held to 12,000 units a move.
-12. **Labels and titles.** `crates/regis/tests/labels_and_titles.rs`: a label and a title are kept at the commit and change no pixel and no pick; they can be changed and removed; a label is read as ISO/IEC 8859-1; one of 64 bytes is kept and one of 65, or holding a tab or a line break, fails the batch with code 7; the title survives `D(Z)`; the validator gives the same. `crates/regis-minify/tests/rewriting.rs`: the rewriter copies them as written and the rewritten stream commits the same labels and title.
+12. **Labels and titles.** `crates/regis/tests/labels_and_titles.rs`: a label and a title are kept at the commit and change no pixel and no pick; they can be changed and removed; a label is read as ISO/IEC 8859-1; one of 100 bytes and one of 1,024 are kept and one of 1,025, or holding a tab or a line break, fails the batch with code 7; the title survives `D(Z)`; the validator gives the same. `crates/regis-minify/tests/rewriting.rs`: the rewriter copies them as written and the rewritten stream commits the same labels and title.
 
 ## Open decisions
 

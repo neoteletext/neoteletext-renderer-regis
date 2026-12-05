@@ -28,6 +28,7 @@ use regis_minify::{Level, minify};
 
 const USAGE: &str = "usage: regis-minify [--no-verify] INPUT OUTPUT";
 /// The largest input file read.
+/// REQ-7743 item 2: as `regis-render`'s, the memory of the author's tool.
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 const ESCAPE: u8 = 0x1B;
 const PAGES: usize = 2;

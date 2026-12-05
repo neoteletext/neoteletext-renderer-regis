@@ -8,6 +8,8 @@ pub(crate) use hls::hls_to_rgb;
 pub type Rgb = [u8; 3];
 
 /// How many locations the VT340's output map has (manual chapter 2).
+/// REQ-7743 item 4: "up to 16 colors ... defined in color map locations 0
+/// through 15" (manual chapters 1 and 3).
 pub(crate) const COLOURS: usize = 16;
 
 /// Colour components are percentages (manual chapter 2, tables 2-2 and 2-3).

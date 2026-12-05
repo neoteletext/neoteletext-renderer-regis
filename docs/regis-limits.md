@@ -30,7 +30,7 @@ Constants in `crates/regis/src/limits.rs`.
 | Position stack, text stack | 16 each |
 | Character cell side | 2,560 pixels |
 | Pattern multiplier | 16 |
-| Curve pieces between points | 64 |
+| Curve pieces between points | One for each 6 pixels of the span, at least 4; each paid 4 work units from the drawing allowance before it is drawn (4 December 2026, DEC-7745) |
 | Drawing allowance | 256 work units earned per byte received, 16,000,000 held |
 | Font file | 1 MB |
 | Reply to the host | 4,096 bytes |
@@ -44,8 +44,8 @@ Constants in `crates/regis/src/limits.rs`.
 |---|---|
 | Drawing numbers | 1 to 65,535 |
 | All drawings' contents together | 4 MB |
-| All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (273 bytes on a 64-bit target) and 144 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`) | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
-| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 22,751,666 bytes on a 64-bit target |
+| All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (281 bytes on a 64-bit target), 64 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`), and a frame list's entries and a label's bytes at their length | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
+| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,263,764 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
 | Bytes waiting for one commit | 8 MB |
 | Nesting through parents, sources, looks and frames | 16 |
 | Work of one repaint | 100,000,000 units |
@@ -61,16 +61,14 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | Limit | Value | What happens past it |
 |---|---|---|
 | Layers (`LAYERS`) | 4 | A `G` above 3 is malformed: the commit fails with code 7 |
-| Entries in a frame list (`MAX_OBJECT_FRAMES`) | 16 | A seventeenth is malformed: the commit fails with code 7 |
+| Entries in a frame list (`MAX_FRAME_ENTRIES`) | 256, as many as the one-byte frame number can name (16 before 4 December 2026, DEC-7745); held at its length against the records cap | A 257th is malformed: the commit fails with code 7 |
 | Paint rate (`MAX_PAINT_RATE`) | 32,767, each unit 100 work units a second (`PAINT_RATE_UNIT`) | A greater rate is malformed: the commit fails with code 7 |
-| A drawing's label, `U` (`MAX_LABEL_BYTES`), and a picture's title, `D(T'...')` (`MAX_TITLE_BYTES`) | 64 bytes each, plain text | Longer, or holding a backspace, tab, line feed or carriage return: malformed, the commit fails with code 7 |
+| A drawing's label, `U`, and a picture's title, `D(T'...')` | 1,024 bytes each, plain text: the string bound `MAX_STRING_BYTES` (64 before 4 December 2026, DEC-7745), held at its length against the records cap | Longer, or holding a backspace, tab, line feed or carriage return: malformed, the commit fails with code 7 |
 | Default paint rate (`Terminal::set_default_paint_rate`) | 0 for none, else 1 to 32,767 (`MAX_PAINT_RATE`) | A greater rate is taken as 32,767 |
 | Drawings watched for their painting finishing (`MAX_WATCHED_PAINTINGS`) | 32 | The list is refused whole and the watched drawings stay as they were |
 | Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 262,144 | Pacing ends: everything held and pushed is fed at once |
-| Drawings holding animation state (`MAX_ANIMATED_DRAWINGS`) | 64 | The state is refused |
-| Drawings cycling their frames (`MAX_CYCLING_OBJECTS`) | 16 | The cycle does nothing and is counted |
-| Pixels repainted for animation in one tick (`MAX_ANIMATION_PIXELS_PER_TICK`) | 192,000, half a picture | The painting waits for the next tick |
-| Work for animation in one tick (`ANIMATION_WORK_PER_TICK`) | 3,333,333 units, a sixtieth of the repaint budget's second | The painting waits for the next tick |
+| Drawings holding animation state | Any committed drawing, each state charged `ANIMATED_ENTRY_BYTES` (104 bytes on a 64-bit target) in `held_bytes()` and `MAX_HELD_BYTES` (the count of 64 was removed on 4 December 2026, DEC-7745) | — |
+| Drawings cycling their frames | Any; the receiver paces the repainting by its repaint budget (the count of 16 was removed on 4 December 2026, DEC-7745) | A frame whose turn passes unpainted is skipped (ANIM-16) |
 | Showing a drawing the stream hid | The scene must still cost no more than 100,000,000 units to repaint | The shown part of the state is refused |
 
 ## Server and wire

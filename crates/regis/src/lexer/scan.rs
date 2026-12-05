@@ -34,6 +34,8 @@ pub(crate) struct Lexer {
     /// Bytes to read again before any new input.
     replay: [u8; 2],
     replay_len: usize,
+    /// The string being read has had bytes past its bound dropped.
+    cut: bool,
 }
 
 impl Lexer {
@@ -68,11 +70,11 @@ impl Lexer {
             State::Extent(buffer) => self.extent(buffer, byte),
             State::Quote(quote, buffer) => self.quote(quote, buffer, byte),
             State::QuoteEnd(quote, mut buffer) if byte == quote => {
-                push_bounded(&mut buffer, byte, MAX_STRING_BYTES);
+                self.cut |= !push_bounded(&mut buffer, byte, MAX_STRING_BYTES);
                 self.state = State::Quote(quote, buffer);
                 Lexed { token: None, consumed: true }
             }
-            State::QuoteEnd(_, buffer) => Lexed { token: Some(Token::Text(buffer)), consumed: false },
+            State::QuoteEnd(_, buffer) => Lexed { token: Some(self.text(buffer)), consumed: false },
         }
     }
 
@@ -80,12 +82,17 @@ impl Lexer {
     pub(crate) fn finish(&mut self) -> Option<Token> {
         match core::mem::take(&mut self.state) {
             State::Number(scanner) => scanner.finish().map(Token::Number),
-            State::QuoteEnd(_, buffer) => Some(Token::Text(buffer)),
+            State::QuoteEnd(_, buffer) => Some(self.text(buffer)),
             other => {
                 self.state = other;
                 None
             }
         }
+    }
+
+    /// The string token read, saying whether all of it was kept.
+    fn text(&mut self, bytes: Vec<u8>) -> Token {
+        Token::Text { bytes, whole: !core::mem::take(&mut self.cut) }
     }
 
     fn take_replay(&mut self) -> Option<u8> {
@@ -117,7 +124,7 @@ impl Lexer {
             // "Resynchronization Command").
             b';' => Some(Token::Resync),
             _ => {
-                push_bounded(&mut buffer, byte, MAX_EXTENT_BYTES);
+                let _ = push_bounded(&mut buffer, byte, MAX_EXTENT_BYTES);
                 self.state = State::Extent(buffer);
                 None
             }
@@ -130,7 +137,7 @@ impl Lexer {
             self.state = State::QuoteEnd(quote, buffer);
         } else {
             if is_text(byte) {
-                push_bounded(&mut buffer, byte, MAX_STRING_BYTES);
+                self.cut |= !push_bounded(&mut buffer, byte, MAX_STRING_BYTES);
             }
             self.state = State::Quote(quote, buffer);
         }
@@ -150,6 +157,7 @@ impl Lexer {
             }
             b'\'' | b'"' => {
                 self.state = State::Quote(byte, Vec::new());
+                self.cut = false;
                 None
             }
             b'0'..=b'9' | b'+' | b'-' | b'.' => self.digit(byte, mode),
@@ -195,10 +203,13 @@ const fn is_text(byte: u8) -> bool {
     matches!(byte, 0x08 | 0x09 | 0x0A | 0x0D | 0x20..=0x7E | 0xA0..=0xFF)
 }
 
-fn push_bounded(buffer: &mut Vec<u8>, byte: u8, limit: usize) {
-    if buffer.len() < limit {
+/// Keeps `byte` unless `buffer` is at `limit`; false when it was dropped.
+fn push_bounded(buffer: &mut Vec<u8>, byte: u8, limit: usize) -> bool {
+    let room = buffer.len() < limit;
+    if room {
         buffer.push(byte);
     }
+    room
 }
 
 #[cfg(test)]
