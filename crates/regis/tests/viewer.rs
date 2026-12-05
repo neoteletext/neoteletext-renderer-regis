@@ -3,6 +3,8 @@
 
 use regis::{Event, Picture, Screen, Terminal, ViewerState};
 
+mod common;
+
 /// A terminal fed `input` as ReGIS commands, its screen and the events.
 fn fed(input: &str) -> (Terminal, Screen, Vec<Event>) {
     let mut terminal = Terminal::new();
@@ -139,15 +141,17 @@ fn looks_that_lead_back_to_their_drawing_fail_the_commit_and_change_nothing() {
 
 #[test]
 fn a_chain_of_looks_is_bounded_like_a_chain_of_sources() {
-    // Each drawing's hover look is the next: sixteen deep is allowed.
+    // Each drawing's hover look is the next: as deep as the cap is allowed.
     let chain = |length: u16| -> String {
         let links = (1..length).map(|n| format!("D(S{n}(H{}))", n + 1)).collect::<Vec<_>>().concat();
         format!("D(B{length}){}D(E){links}D(C)", square(3))
     };
-    let (_, _, events) = fed(&chain(16));
-    assert_eq!(events, [Event::Committed(1)]);
-    let (_, _, events) = fed(&chain(17));
-    assert_eq!(failure(&events).map(|(code, _)| code), Some(3));
+    common::on_deep_stack(move || {
+        let (_, _, events) = fed(&chain(common::DEEPEST));
+        assert_eq!(events, [Event::Committed(1)]);
+        let (_, _, events) = fed(&chain(common::DEEPEST + 1));
+        assert_eq!(failure(&events).map(|(code, _)| code), Some(3));
+    });
 }
 
 #[test]

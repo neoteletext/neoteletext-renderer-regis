@@ -1,6 +1,9 @@
 //! ReGIS v2: numbered drawings (`docs/regis-v2.md`).
 
+use common::{DEEPEST, on_deep_stack};
 use regis::{CommitError, Event, Picture, Screen, Terminal};
+
+mod common;
 
 /// A terminal fed `input` as ReGIS commands, its screen, the events, and
 /// the picture composed afterwards.
@@ -208,16 +211,58 @@ fn each_failure_leaves_everything_as_it_was() {
     }
 }
 
+/// A chain of `length` drawings, each the child of the one before; the
+/// last holds [`SQUARE`], at (10, 10) on the screen. All are detectable.
+fn parent_chain(length: u16) -> String {
+    let links: Vec<String> = (2..=length).map(|n| format!("S{n}(P{},I1)", n - 1)).collect();
+    format!("D(B{length}){SQUARE}D(E)D(S1(X10,Y10,I1),{},C)", links.join(","))
+}
+
+/// A chain of `length` drawings, each painted as the source of the next;
+/// the first holds [`SQUARE`] and only the last is shown, at (10, 10).
+fn source_chain(length: u16) -> String {
+    let links: Vec<String> = (2..length).map(|n| format!("S{n}(R{},V0)", n - 1)).collect();
+    format!("D(B1){SQUARE}D(E)D(S1(V0),{},S{length}(R{},X10,Y10,I1),C)", links.join(","), length - 1)
+}
+
 #[test]
-fn a_chain_of_sixteen_is_allowed_and_seventeen_is_not() {
-    let chain = |length: u16| {
-        let links: Vec<String> = (2..=length).map(|n| format!("S{n}(P{})", n - 1)).collect();
-        format!("D(S1(X1),{},C)", links.join(","))
-    };
-    let (_, _, events, _) = run(chain(16).as_bytes());
-    assert_eq!(events, [Event::Committed(1)]);
-    let (_, _, events, _) = run(chain(17).as_bytes());
-    assert_eq!(failure(&events).map(|(code, _)| code), Some(CommitError::Depth.code()));
+fn a_chain_as_deep_as_the_cap_paints_and_picks() {
+    on_deep_stack(|| {
+        let (terminal, _, events, picture) = run(parent_chain(DEEPEST).as_bytes());
+        assert_eq!(events, [Event::Committed(1)]);
+        assert_eq!(pixel(&picture, 10, 10), 3);
+        // The deepest drawing is picked, and its parent chain leads to the
+        // top in as many steps as the chain is deep.
+        let pick = picture.pick(10, 10);
+        assert_eq!((pick.drawing, pick.x, pick.y), (DEEPEST, 0, 0));
+        let mut chain = vec![DEEPEST];
+        while let Some(parent) = terminal.parent(*chain.last().unwrap()).filter(|parent| *parent != 0) {
+            chain.push(parent);
+        }
+        assert_eq!(chain, (1..=DEEPEST).rev().collect::<Vec<u16>>());
+        assert!(terminal.bounds(DEEPEST).is_some());
+
+        let (terminal, _, events, picture) = run(source_chain(DEEPEST).as_bytes());
+        assert_eq!(events, [Event::Committed(1)]);
+        assert_eq!(pixel(&picture, 10, 10), 3);
+        assert_eq!(pixel(&picture, 29, 29), 3);
+        assert_eq!(picture.pick(10, 10).drawing, DEEPEST);
+        assert!(terminal.bounds(DEEPEST).is_some());
+    });
+}
+
+#[test]
+fn a_chain_one_deeper_than_the_cap_is_refused_where_it_passes_it() {
+    on_deep_stack(|| {
+        // The drawing named is the one whose link went past the cap: the
+        // parent of the last child, or the user of the deepest source.
+        for (chain, named) in [(parent_chain(DEEPEST + 1), DEEPEST), (source_chain(DEEPEST + 1), DEEPEST + 1)] {
+            let (terminal, _, events, picture) = run(chain.as_bytes());
+            assert_eq!(failure(&events), Some((CommitError::Depth.code(), named)));
+            assert_eq!(terminal.commits(), 0);
+            assert_eq!(pixel(&picture, 10, 10), 0);
+        }
+    });
 }
 
 #[test]

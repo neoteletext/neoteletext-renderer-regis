@@ -175,7 +175,7 @@ The program that shows the picture (the receiver) can change how drawings look a
 - **The hidden drawing** is not drawn, with its children, as if its visible attribute were 0. A receiver blinks a cursor the application drew by hiding it for half of each period.
 - **Only the drawing itself:** a drawing drawn as another's source or look does not use its own looks, since it is not the drawing under the pointer.
 - **Picking:** the pixels a look writes belong to the drawing it stands for, as a source's do. A look that covers fewer pixels than the ordinary look can therefore put the pointer outside the drawing it was over; give a look at least the ordinary look's pixels for a steady hover.
-- **References:** looks are links between drawings like sources: no drawing may reach itself through sources and looks in any mixture, and chains of them count toward the nesting cap of 16.
+- **References:** looks are links between drawings like sources: no drawing may reach itself through sources and looks in any mixture, and chains of them count toward the nesting cap of 1,000.
 - **Work:** the cap on one repaint holds whatever the viewer state. A commit counts, for each drawing, the dearest of its ordinary look, its hover look and its pressed look.
 - **A look is usually kept hidden** (`V0`), so that it is drawn only where it is named.
 
@@ -217,7 +217,7 @@ In order of precedence:
 - **The frame in force** is 0 unless the receiver's animation state sets it. An entry beyond the end of the list draws the last. A drawing with no frame list ignores the frame.
 - "In its place" means what it means for a source: at this drawing's position, under its clip rectangle, from a fresh context, followed by that drawing's children and then this drawing's own; the pixels belong to this drawing in the pick record.
 - A drawing drawn in another's place does not use its own looks, forced or not, since it is not the drawing the pointer or the receiver named. It does use its own frame list and source, which are part of how it looks.
-- Looks, frames and sources are all references between drawings: none may form a cycle, in any mixture, and chains of them count toward the nesting cap of 16.
+- Looks, frames and sources are all references between drawings: none may form a cycle, in any mixture, and chains of them count toward the nesting cap of 1,000.
 - **Work:** a commit counts, for each drawing, the dearest of its ordinary look, its three looks and every entry of its frame list, so no frame or look the receiver chooses can make a repaint cost more than the commit allowed.
 
 Examples: `D(S40(G2,F(41,42,43,44)),S41(V0),S42(V0),S43(V0),S44(V0),C)` makes drawing 40 a four-frame sprite on the sprites layer whose frames are the hidden drawings 41 to 44. `D(S10(I1,H11,A12,N13))` gives drawing 10 its three looks.
@@ -448,7 +448,7 @@ There is no garbage collection. Lifetimes are explicit and memory is bounded by 
 
 - A source that does not exist draws nothing and is not an error, as calling an empty macrograph is not an error in v1.
 - Deleting a drawing that others use as a source is therefore allowed. They go blank, and reappear if that number is defined again. No reference counting is needed.
-- No drawing may be reachable from itself by following parent, source, look and frame links in any combination. For example, drawing 1 with child 2, where 2 uses 1 as its source, is rejected. Chains of parent and source links, counted together, are capped at 16 levels, the figure v1 uses for macrograph nesting. Cycles are checked at every commit, because a later definition can close one.
+- No drawing may be reachable from itself by following parent, source, look and frame links in any combination. For example, drawing 1 with child 2, where 2 uses 1 as its source, is rejected. Chains of parent, source, look and frame links, counted together, are capped at 1,000 levels: what the stack painting recurses on allows, measured on the reference machine with half of the smallest stack left to the caller (REQ-7743; 16, the figure v1 uses for macrograph nesting, before 5 December 2026). Cycles are checked at every commit, because a later definition can close one.
 
 **Bounds**
 
@@ -464,7 +464,7 @@ Starting values, to be confirmed by measurement. They are derived from the platf
 | Drawings' records | 4 MB, each drawing charged the memory its record holds (281 bytes on a 64-bit target, 64 more once it has a label or a frame list, and a frame list's entries and a label's bytes at their length): about 15,000 drawings at once | What a drawing holds besides its contents is held to the figure the contents are, so that a stream of empty drawings holds no more than a stream of contents could. Without it, 65,535 empty drawings, 447,643 bytes of stream, held 55 MB (`SOLVEDSECURITYISSUES/015`). Added 19 November 2026 |
 | Stored contents | 4 MB | About 25 times the largest measured painting |
 | Staged operations | 8 MB | Sending a whole scene at once is one commit holding: the contents plus up to about 3.4 MB of wrappers and attributes (65,535 drawings at roughly 50 bytes each) |
-| Chain depth | 16 | Parent and source links counted together: the nesting reached while drawing. Matches v1 macrograph nesting |
+| Chain depth | 1,000 | Parent, source, look and frame links counted together: the nesting reached while drawing. Set by the stack each level takes, 496 bytes measured, within half of a 1 MiB stack (`MAX_DRAWING_DEPTH`) |
 | Rendering work | 100,000,000 work units per full rebuild, counting 64 for each byte of contents replayed and 64 for each drawing painted beside the pixels visited | Bytes are a poor measure: a few bytes can fill a large circle or draw size-16 text, so the cap is in the renderer's own work units (pixels visited). Measured on the corpus (14 November 2026, M1 Mac mini): full paintings take 12 to 19 million units at the median and 67 million at most (a 274 KB painting); dashboard and game screens take 2 to 4 million. Rendering runs at about 0.7 million units per millisecond, so the cap covers every measured picture with half again in hand and bounds a full rebuild at about 140 ms on that machine. A drawing's work is metered independent of position and clipping, so it is a fixed number per definition. A reused drawing counts each time it is drawn, and macrograph calls count expanded |
 
 Hidden drawings cost storage but no rendering work at a commit. A hidden drawing the receiver's animation state shows is counted when it is shown (see Animation state).
@@ -538,7 +538,7 @@ The renderer was built on 15 November 2026 (`crates/regis/src/scene/`, `machine/
 1. **Rebuild on demand.** The proposal rebuilt at every commit. The renderer rebuilds when its caller asks (`Terminal::compose`), so that commits faster than frames are merged.
 2. **Two costs added to rendering work**: 64 units a byte of contents replayed and 64 a drawing painted. The proposal counted pixels visited only.
 3. **A drawing pays for shaded and filled areas whole.** The proposal said a drawing's work is independent of position and clipping; v1 pays only for the part on the page, so inside a drawing the whole area is paid for.
-4. **Nesting is counted as painting nests.** A drawing nests its source and its children; the cap of 16 and the search for rings follow those links. A drawing whose parent names it as a source is not a ring, because painting it ends: the ring is a drawing that reaches itself by being painted.
+4. **Nesting is counted as painting nests.** A drawing nests its source and its children; the cap of 1,000 and the search for rings follow those links. A drawing whose parent names it as a source is not a ring, because painting it ends: the ring is a drawing that reaches itself by being painted.
 5. **`D` inside a polygon fill is not recognised**, as no command but `V`, `C`, `P` and `W` is; nor is `D(E)` inside any parenthesis when a definition is being received.
 6. **A background colour set by `S(I)` does not reach a drawing**, since `S` has no effect inside one and each starts from a fresh context: replace and erase writing inside a drawing write colour 0.
 7. **Damage repaint was built on 16 November 2026** (REQ-6329), a day after the rest, as one rectangle found by comparing lists of painting steps; the proposal's bounds of each changed drawing are the steps' areas. The equivalence test is `crates/regis/tests/damage.rs`. *Amended 19 November 2026:* the damage is up to eight rectangles, one for each place apart that changed, each put back and repainted on its own, so that a key pressed at one side of a picture and a meter lit at the other repaint those two places and not every drawing between them (the browser's timed test of page-rules.md RULE-66 found the one rectangle taking 11 milliseconds of the 4 its frame has); rectangles that one drawing's step meets are joined, so a repaint still costs no more than painting the picture whole.

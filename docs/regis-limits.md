@@ -47,7 +47,7 @@ Constants in `crates/regis/src/limits.rs`.
 | All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (281 bytes on a 64-bit target), 64 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`), and a frame list's entries and a label's bytes at their length | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
 | What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,263,764 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
 | Bytes waiting for one commit | 8 MB |
-| Nesting through parents, sources, looks and frames | 16 |
+| Nesting through parents, sources, looks and frames | 1,000, from the stack painting may take (16 before 5 December 2026; REQ-7743) |
 | Work of one repaint | 100,000,000 units |
 | Cost per drawing painted, and per byte replayed | 64 units each |
 | Steps kept for partial repaint | 16,384 (more means a whole repaint every time) |

@@ -72,3 +72,20 @@ pub fn draw_stream(stream: &[u8]) -> Drawn {
     events.extend(terminal.finish(&mut screen));
     Drawn { screen, terminal, events }
 }
+
+/// The deepest nesting a commit accepts (REQ-7743: `MAX_DRAWING_DEPTH`,
+/// derived from the stack each level takes), written out so that a change
+/// to it is seen here.
+pub const DEEPEST: u16 = 1_000;
+const _: () = assert!(regis::limits::MAX_DRAWING_DEPTH == DEEPEST as usize);
+
+/// The stack the deep chains are painted on: a debug build takes up to
+/// 1,456 bytes a level (`limits.rs`, `NESTING_LEVEL_STACK_BYTES`), more
+/// than a test thread's 2 MiB holds at 1,000 levels with room to spare,
+/// so they run on the 8 MiB a Linux main thread has.
+pub const DEEP_STACK_BYTES: usize = 8 * 1024 * 1024;
+
+/// Runs `test` on a thread of [`DEEP_STACK_BYTES`].
+pub fn on_deep_stack(test: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new().stack_size(DEEP_STACK_BYTES).spawn(test).unwrap().join().unwrap();
+}
