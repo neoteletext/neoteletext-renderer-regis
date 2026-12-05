@@ -143,10 +143,12 @@ fn chains_of_frames_count_toward_the_nesting_cap() {
         let links: Vec<String> = (1..length).map(|number| format!("S{number}(F({}))", number + 1)).collect();
         format!("D({},S{length}(X1),C)", links.join(","))
     };
-    let (_, _, events) = fed(&chain(16));
-    assert_eq!(events, [Event::Committed(1)]);
-    let (_, _, events) = fed(&chain(17));
-    assert_eq!(failure(&events).map(|(code, _)| code), Some(3));
+    common::on_deep_stack(move || {
+        let (_, _, events) = fed(&chain(common::DEEPEST));
+        assert_eq!(events, [Event::Committed(1)]);
+        let (_, _, events) = fed(&chain(common::DEEPEST + 1));
+        assert_eq!(failure(&events).map(|(code, _)| code), Some(3));
+    });
 }
 
 #[test]

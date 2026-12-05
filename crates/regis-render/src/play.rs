@@ -12,8 +12,11 @@ use regis::{AnimationState, ForcedLook, Terminal};
 /// second (ANIM-18).
 pub(crate) const MAX_TICKS: u32 = 36_000;
 /// The longest period of a cycle, in ticks (ANIM-6).
-/// REQ-7743 item 4: ANIM-6's period, as the engine states it today.
-const MAX_PERIOD: u32 = 3600;
+/// REQ-7743 item 4: ANIM-6's period, the 16 bits the engine's ANIMATE
+/// record carries it in (TODO-7749 widens the engine to this). A cycle is
+/// held as a few numbers whatever its period, and a period longer than the
+/// run (`MAX_TICKS`) leaves its first frame shown.
+const MAX_PERIOD: u32 = u16::MAX as u32;
 /// The highest frame number: the byte the animation state holds it in
 /// (ANIM-6; the engine's `MAX_FRAME`, widened by TODO-7749).
 const LAST_FRAME: u8 = u8::MAX;
@@ -290,7 +293,7 @@ mod tests {
             "0 frame 1 256",
             "0 cycle 1 3 2 6",
             "0 cycle 1 0 3 0",
-            "0 cycle 1 0 3 3601",
+            "0 cycle 1 0 3 65536",
             "0 cycle 1 0 3 6 twice",
             "0 move 1 2",
             "0 move 1 2 3 4",
@@ -343,5 +346,21 @@ mod tests {
         let once = Cycle { once: true, ..cycle };
         let frames: Vec<(u8, bool)> = [10, 13, 15, 16, 400].iter().map(|tick| once.frame(*tick)).collect();
         assert_eq!(frames, [(2, false), (3, false), (3, false), (4, true), (4, true)]);
+    }
+
+    #[test]
+    fn a_cycle_may_be_as_long_as_the_engines_period() {
+        // 3,601 is one past the period once held; 65,535 is the most the
+        // engine's ANIMATE record carries (REQ-7743, TODO-7749).
+        // At the end of the longest run, the frame each has reached.
+        for (period, last_frame) in [(3601_u32, 1), (65_535, 0)] {
+            let script = format!("0 cycle 1 0 3 {period}");
+            let operations: Vec<Operation> = parse(&script).unwrap().iter().map(|timed| timed.operation).collect();
+            assert_eq!(operations, [Operation::Cycle { first: 0, last: 3, period, once: false }]);
+            let cycle = Cycle { first: 0, last: 3, period, once: false, start: 1 };
+            assert_eq!(cycle.frame(period), (0, false), "{period}");
+            assert_eq!(cycle.frame(period.saturating_add(1)), (1, false), "{period}");
+            assert_eq!(cycle.frame(super::MAX_TICKS), (last_frame, false), "{period}");
+        }
     }
 }

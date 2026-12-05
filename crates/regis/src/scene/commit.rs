@@ -38,7 +38,9 @@ fn nested(stage: &Stage, number: u16) -> Vec<u16> {
 
 /// Checks that no drawing is reached from itself through parent, source,
 /// look and frame links, and that none nests deeper than the cap. The
-/// walk keeps its own stack, at most one entry deeper than the cap.
+/// walk keeps its own stack, at most one entry deeper than the cap, and
+/// does constant work for each link it follows, so that a deep cap does
+/// not multiply the cost of a scene's many links.
 fn check_nesting(stage: &Stage) -> Result<(), Failure> {
     let mut seen: BTreeMap<u16, Seen> = BTreeMap::new();
     for root in stage.numbers() {
@@ -48,6 +50,11 @@ fn check_nesting(stage: &Stage) -> Result<(), Failure> {
         // Each entry: a drawing, what nests in it, how far through those
         // the walk is, and the deepest of them so far.
         let mut path: Vec<(u16, Vec<u16>, usize, usize)> = Vec::new();
+        // The most of `deepest + 1` over the entries of the path. It never
+        // falls: an entry popped leaves its parent deeper than itself. So
+        // it is kept as it changes rather than found over the path at
+        // each link.
+        let mut longest = 1;
         seen.insert(root, Seen::Open);
         path.push((root, nested(stage, root), 0, 0));
         while let Some((number, inner, next, deepest)) = path.last_mut() {
@@ -58,20 +65,23 @@ fn check_nesting(stage: &Stage) -> Result<(), Failure> {
                 path.pop();
                 if let Some((_, _, _, deepest)) = path.last_mut() {
                     *deepest = (*deepest).max(depth);
+                    longest = longest.max(deepest.saturating_add(1));
                 }
                 continue;
             };
             *next = next.saturating_add(1);
             match seen.get(&child).copied() {
                 Some(Seen::Open) => return Err((CommitError::Cycle, child)),
-                Some(Seen::Depth(depth)) => *deepest = (*deepest).max(depth),
+                Some(Seen::Depth(depth)) => {
+                    *deepest = (*deepest).max(depth);
+                    longest = longest.max(deepest.saturating_add(1));
+                }
                 None => {
                     seen.insert(child, Seen::Open);
                     path.push((child, nested(stage, child), 0, 0));
                 }
             }
             // A path this long is already too deep, whatever it leads to.
-            let longest = path.iter().map(|(_, _, _, deepest)| deepest.saturating_add(1)).max().unwrap_or(0);
             if path.len() > MAX_DRAWING_DEPTH || longest > MAX_DRAWING_DEPTH {
                 return Err((CommitError::Depth, number));
             }

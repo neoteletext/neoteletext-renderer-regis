@@ -304,14 +304,41 @@ pub const MAX_HELD_BYTES: usize = size_of::<crate::Validator>()
 /// Not a bound: how many copies the code keeps, for the derivation.
 const LOADABLE_COPIES: usize = 3;
 
-/// Drawings nested through parent and source links while painting; the
-/// figure the manual gives for macrograph nesting (chapter 9).
-/// REQ-7743 item 2: the stack painting uses, a level for each drawing
-/// nested. Measured 4 December 2026 on oldvga (`x86_64` Linux, release
-/// build), by the least thread stack that paints a chain of nested
-/// drawings: about 338 bytes a level, 5.4 KB for 16 levels beyond what one
-/// level needs. The commit's checks recurse alike.
-pub const MAX_DRAWING_DEPTH: usize = 16;
+/// Drawings nested through parent, source, look and frame links: how deep
+/// a chain of them the commit accepts.
+/// REQ-7743 item 2: the stack. The commit's measure of work, painting,
+/// the bounds of a drawing and the advance of gradual painting each
+/// recurse a level for each drawing nested, on the caller's stack, so the
+/// cap is `NESTING_STACK_BYTES` divided by `NESTING_LEVEL_STACK_BYTES`
+/// (524,288 ÷ 496 = 1,057), rounded down to 1,000. The nesting check
+/// keeps its path on the heap and the walks up a parent chain loop, at
+/// constant work a link, and picking reads the pick record, whatever the
+/// depth.
+pub const MAX_DRAWING_DEPTH: usize = 1_000;
+/// The stack nested drawings may take: half of the least stack the
+/// renderer runs on, the other half left to the program that calls it.
+/// The least is the main thread of a Windows program, 1 MiB (the MSVC
+/// linker's default `/STACK` reserve, which Rust leaves as it is): the
+/// browser's decoder paints on its main thread, as `neottx` and
+/// `regis-render` do. On Linux and macOS a main thread has 8 MiB, and the
+/// browser's script host paints on a thread of 8 MiB
+/// (`SCRIPT_STACK_BYTES`).
+/// REQ-7743 item 2: the stack, derived above.
+const NESTING_STACK_BYTES: usize = 512 * 1024;
+/// The stack each level of nesting takes, at most: the commit's measure of
+/// work, which takes the most of the paths that recurse. Measured
+/// 5 December 2026 on oldvga and on chunko (both `x86_64` Linux, the same
+/// figures on each) by the least thread stack, found by halving, on which
+/// a chain of 1,024 and of 4,096 drawings commits, paints, advances its
+/// gradual painting and gives its bounds: (2,050,319 − 526,595) ÷ 3,072 =
+/// 496 bytes a level built as the browser builds (its release profile),
+/// 464 built as this workspace's release profile and as `neottx`'s, alike
+/// for chains through parents, sources and frames. A debug build takes
+/// 928 to 1,456 (chunko). Windows and `aarch64` are not measured: the
+/// half of the stack left to the caller is the margin for them.
+/// REQ-7743 item 2: the measurement the cap is derived from.
+const NESTING_LEVEL_STACK_BYTES: usize = 496;
+const _: () = assert!(MAX_DRAWING_DEPTH * NESTING_LEVEL_STACK_BYTES <= NESTING_STACK_BYTES);
 /// Work units one repaint of every visible numbered drawing may cost. The
 /// corpus's largest painting takes 67 million (14 November 2026).
 /// REQ-7743 item 2: measured against the corpus (above); on oldvga a whole
