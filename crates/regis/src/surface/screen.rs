@@ -7,7 +7,8 @@ use super::Canvas;
 /// REQ-7743 item 4: pages 0 and 1 (manual chapters 2 and 4).
 pub(crate) const PAGES: usize = 2;
 
-/// The VT340's graphics memory: two pages of 800 by 480 pixels.
+/// The graphics memory: two pages, as the VT340 has (manual chapter 4), each
+/// of [`crate::SCREEN_WIDTH`] by [`crate::SCREEN_HEIGHT`] pixels (DEC-7789).
 ///
 /// The caller owns it and lends it to every feeding call.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

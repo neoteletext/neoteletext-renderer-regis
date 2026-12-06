@@ -13,6 +13,21 @@ fn erase_fills_the_page_with_the_background_and_keeps_the_position() {
 }
 
 #[test]
+fn a_fill_of_the_default_addressings_corners_lights_every_pixel_of_960_by_540() {
+    // DEC-7789 items 1 and 3: the screen is 960 by 540 and default
+    // addressing runs from [0,0] to [959,539], one pixel a unit.
+    assert_eq!((regis::SCREEN_WIDTH, regis::SCREEN_HEIGHT), (960, 540));
+    let drawn = draw("W(I3)F(V[0,0][959,0][959,539][0,539])");
+    let page = drawn.screen.displayed();
+    assert_eq!((page.width(), page.height()), (960, 540));
+    assert_eq!(page.pixels().len(), 960 * 540);
+    assert!(page.pixels().iter().all(|pixel| *pixel == 3));
+    // One unit further is off the screen: the corners are its last pixels.
+    assert_eq!(page.pixel(960, 0), None);
+    assert_eq!(page.pixel(0, 540), None);
+}
+
+#[test]
 fn the_power_up_colour_map_is_the_manuals_table() {
     let colours = draw("").terminal.palette().colours();
     assert_eq!(colours[0], [0, 0, 0]);
@@ -48,12 +63,12 @@ fn background_and_foreground_may_be_named_by_the_closest_colour() {
 
 #[test]
 fn display_addressing_scales_coordinates_evenly() {
-    let drawn = draw("S(A[0,0][1598,958])P[800,400]V[]R(P)");
+    let drawn = draw("S(A[0,0][1918,1078])P[800,400]V[]R(P)");
     assert_eq!(drawn.at(400, 200), 7);
     assert_eq!(drawn.replies(), ["[800,400]\r"]);
     // An upward y axis: [0,0] is the bottom-left corner.
-    let drawn = draw("S(A[0,479][799,0])P[0,0]V[]");
-    assert_eq!(drawn.at(0, 479), 7);
+    let drawn = draw("S(A[0,539][959,0])P[0,0]V[]");
+    assert_eq!(drawn.at(0, 539), 7);
     // One corner alone is ignored.
     let drawn = draw("S(A[0,0])P[10,10]V[]");
     assert_eq!(drawn.at(10, 10), 7);

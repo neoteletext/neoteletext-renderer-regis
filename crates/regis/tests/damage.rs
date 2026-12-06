@@ -191,7 +191,7 @@ fn pixel(picture: &Picture, x: u32, y: u32) -> u8 {
 #[test]
 fn moving_one_small_drawing_repaints_only_what_it_covered_and_covers() {
     // A background over the whole screen and a small square over it.
-    let background = "W(I2)F(P[0,0]V[0,0][799,0][799,479][0,479])";
+    let background = "W(I2)F(V[0,0][959,0][959,539][0,539])";
     let square = "W(I3)P[0,0]V[19,0][19,19][0,19][0,0]";
     let mut terminal = Terminal::new();
     let mut screen = Screen::new();

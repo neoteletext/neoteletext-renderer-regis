@@ -176,7 +176,7 @@ fn the_heaviest_state_a_stream_can_make_stays_within_the_bound() {
     assert!(held >= 2 * MOST_DRAWINGS_HELD * DRAWING_RECORD_BYTES + 3 * half, "{held}");
     let mut fill = String::from("D(E)D(C)F(V");
     for vertex in 0..5000 {
-        write!(fill, "[{},{}]", vertex % 800, vertex % 480).unwrap();
+        write!(fill, "[{},{}]", vertex % regis::SCREEN_WIDTH, vertex % regis::SCREEN_HEIGHT).unwrap();
     }
     fill.push_str("T'");
     fill.push_str(&"x".repeat(2000));

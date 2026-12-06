@@ -17,9 +17,14 @@ use std::process::Command;
 
 use regis::limits::{FIRST_PROVIDED_ALPHABET, PROVIDED_SETS};
 
-/// The picture: 800 by 480, three bytes a pixel after its header.
-const WIDTH: usize = 800;
-const HEADER: &[u8] = b"P6\n800 480\n255\n";
+/// The picture: the screen, 960 by 540 (DEC-7789), three bytes a pixel
+/// after its header.
+const WIDTH: usize = regis::SCREEN_WIDTH as usize;
+
+/// The binary PPM header of a picture of the screen's size.
+fn header() -> Vec<u8> {
+    format!("P6\n{} {}\n255\n", regis::SCREEN_WIDTH, regis::SCREEN_HEIGHT).into_bytes()
+}
 /// The cell the test draws in: a unit cell of 24 by 20, twice the engine's
 /// 12-pixel glyph across, so each glyph pixel is two picture pixels wide
 /// and nothing of it is left out.
@@ -114,8 +119,9 @@ fn render(name: &str, commands: &[u8]) -> Vec<u8> {
         .unwrap();
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     let picture = fs::read(output).unwrap();
-    assert!(picture.starts_with(HEADER));
-    picture[HEADER.len()..].to_vec()
+    let header = header();
+    assert!(picture.starts_with(&header));
+    picture[header.len()..].to_vec()
 }
 
 /// Whether the cell at `(x, y)` shows `rows` doubled across.

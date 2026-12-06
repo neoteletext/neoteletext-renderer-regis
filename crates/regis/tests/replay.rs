@@ -373,7 +373,7 @@ fn a_regis_v2_stream_under_a_pace_shows_each_drawing_at_its_commit_then_paints_i
     let row = |terminal: &mut Terminal, screen: &Screen, row: u32| {
         let mut picture = Picture::new();
         terminal.compose(screen, &mut picture);
-        (0..800).filter(|x| picture.canvas().pixel(*x, row) == Some(3)).count()
+        (0..regis::SCREEN_WIDTH).filter(|x| picture.canvas().pixel(*x, row) == Some(3)).count()
     };
     for tick in 1..=200 {
         // As regis-render does: the paintings earn the tick, then the

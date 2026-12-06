@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Raise when what `regis-render` paints for a fixture changes on purpose.
-const FORMAT_VERSION: u32 = 1;
+const FORMAT_VERSION: u32 = 2;
 
 /// The first line of the golden file.
 fn heading() -> String {
@@ -173,8 +173,8 @@ fn held_to_golden(sequence: &Sequence) -> BTreeMap<u32, Vec<u8>> {
 /// The pixel of a binary PPM image of the screen's size, as red, green
 /// and blue.
 fn pixel(image: &[u8], x: usize, y: usize) -> [u8; 3] {
-    const WIDTH: usize = 800;
-    const HEIGHT: usize = 480;
+    const WIDTH: usize = regis::SCREEN_WIDTH as usize;
+    const HEIGHT: usize = regis::SCREEN_HEIGHT as usize;
     const SAMPLES: usize = 3;
     let pixels = &image[image.len() - WIDTH * HEIGHT * SAMPLES..];
     let at = (y * WIDTH + x) * SAMPLES;
@@ -349,7 +349,7 @@ fn a_picture_fed_at_a_pace_is_the_golden_sequence() {
     let images = held_to_golden(&PACE);
     let background = pixel(&images[&0], 0, 0);
     // Nothing is fed before the first tick: only the background.
-    assert!((0..800).all(|x| pixel(&images[&0], x, 100) == background));
+    assert!((0..regis::SCREEN_WIDTH as usize).all(|x| pixel(&images[&0], x, 100) == background));
     // The first line's 25 bytes are delivered by tick 13: not at 12, by 16.
     assert_eq!(pixel(&images[&12], 400, 100), background);
     assert_ne!(pixel(&images[&16], 400, 100), background);

@@ -124,7 +124,8 @@ pub struct CommittedDrawing {
 }
 
 /// A rectangle of a picture's pixels: what [`Terminal::bounds`] gives
-/// (ANIM-13). It lies inside the picture of 800 by 480.
+/// (ANIM-13). It lies inside the picture of [`crate::SCREEN_WIDTH`] by
+/// [`crate::SCREEN_HEIGHT`].
 ///
 /// [`Terminal::bounds`]: crate::Terminal::bounds
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 //! PNG output: an indexed-colour picture with a palette.
 //!
 //! The pixel data is stored, not compressed (RFC 1951 section 3.2.4), so no
-//! compression library is needed; a page is 384,000 bytes.
+//! compression library is needed; a page is `regis::SCREEN_PIXELS` bytes, 518,400.
 
 use regis::Rgb;
 

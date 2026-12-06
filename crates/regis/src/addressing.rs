@@ -2,7 +2,7 @@
 //! (manual chapter 2, "Display Addressing").
 #![allow(
     clippy::arithmetic_side_effects,
-    reason = "coordinates are 16-bit and the screen is 800 by 480, so every product fits i64 with room to spare"
+    reason = "coordinates are 16-bit and the screen's sides (SCREEN_WIDTH, SCREEN_HEIGHT) are below 2^11, so every product fits i64 with room to spare"
 )]
 
 use crate::convert::narrow;
@@ -121,37 +121,59 @@ mod tests {
     use super::Addressing;
     use crate::geometry::Point;
 
+    /// The screen's last column and row (DEC-7789: 960 by 540).
+    const LAST: Point = Point::new(crate::SCREEN_WIDTH.cast_signed() - 1, crate::SCREEN_HEIGHT.cast_signed() - 1);
+
     #[test]
     fn default_addressing_is_one_pixel_to_the_unit() {
+        // DEC-7789 item 3: default addressing is [0,0] to [959,539].
         let addressing = Addressing::default();
-        assert_eq!(addressing.to_pixel(Point::new(799, 479)), Point::new(799, 479));
+        assert_eq!(addressing.to_pixel(Point::new(959, 539)), LAST);
         assert_eq!(addressing.to_user(Point::new(10, 20)), Point::new(10, 20));
     }
 
     #[test]
-    fn a_vt125_screen_maps_into_the_leftmost_768_columns() {
-        // Manual chapter 2: "maps the default screen addressing of the VT125
-        // into the leftmost 768 pixel columns".
+    fn a_vt125_screen_is_scaled_by_its_rows_and_anchored_at_the_left() {
+        // Manual chapter 2 places the VT125's default addressing "into the
+        // leftmost 768 pixel columns" of the VT340's 800 by 480. On the 960 by
+        // 540 screen [0,0][767,479] is limited by its rows: one scale, 539/479,
+        // both ways, from the left edge (DEC-7792 item 1's arithmetic).
         let addressing = Addressing::new(Point::new(0, 0), Point::new(767, 479)).unwrap();
-        assert_eq!(addressing.to_pixel(Point::new(767, 479)), Point::new(767, 479));
+        assert_eq!(addressing.to_pixel(Point::new(0, 0)), Point::new(0, 0));
+        // 767 × 539 / 479 = 863.06; 479 × 539 / 479 = 539.
+        assert_eq!(addressing.to_pixel(Point::new(767, 479)), Point::new(863, 539));
+    }
+
+    #[test]
+    fn the_conversions_corners_fill_the_screen_and_centre_the_vt340_screen() {
+        // DEC-7792 item 1: S(A[-27,0][825,479]) maps x 0 to 30, 799 to 929 and
+        // 800 to 931, y 479 to 539, the corners to 0 and 959, a radius of 100
+        // to 113.
+        let addressing = Addressing::new(Point::new(-27, 0), Point::new(825, 479)).unwrap();
+        assert_eq!(addressing.to_pixel(Point::new(-27, 0)), Point::new(0, 0));
+        assert_eq!(addressing.to_pixel(Point::new(825, 479)), LAST);
+        assert_eq!(addressing.to_pixel(Point::new(0, 479)), Point::new(30, 539));
+        assert_eq!(addressing.to_pixel(Point::new(799, 0)), Point::new(929, 0));
+        assert_eq!(addressing.to_pixel(Point::new(800, 0)), Point::new(931, 0));
+        assert_eq!(addressing.length(100), 113);
     }
 
     #[test]
     fn a_larger_address_space_scales_down_evenly() {
-        let addressing = Addressing::new(Point::new(0, 0), Point::new(1598, 958)).unwrap();
-        assert_eq!(addressing.to_pixel(Point::new(1598, 958)), Point::new(799, 479));
+        let addressing = Addressing::new(Point::new(0, 0), Point::new(1918, 1078)).unwrap();
+        assert_eq!(addressing.to_pixel(Point::new(1918, 1078)), LAST);
         assert_eq!(addressing.to_pixel(Point::new(800, 400)), Point::new(400, 200));
         assert_eq!(addressing.length(100), 50);
     }
 
     #[test]
     fn reversed_corners_turn_the_axes_but_not_the_pixel_vectors() {
-        let addressing = Addressing::new(Point::new(0, 479), Point::new(799, 0)).unwrap();
-        assert_eq!(addressing.to_pixel(Point::new(0, 479)), Point::new(0, 0));
-        assert_eq!(addressing.to_pixel(Point::new(0, 0)), Point::new(0, 479));
+        let addressing = Addressing::new(Point::new(0, 539), Point::new(959, 0)).unwrap();
+        assert_eq!(addressing.to_pixel(Point::new(0, 539)), Point::new(0, 0));
+        assert_eq!(addressing.to_pixel(Point::new(0, 0)), Point::new(0, 539));
         // Direction 2 is up the screen, which here is +y in user terms.
         assert_eq!(addressing.pv_step(2), (0, 1));
-        assert_eq!(addressing.to_user(Point::new(0, 479)), Point::new(0, 0));
+        assert_eq!(addressing.to_user(Point::new(0, 539)), Point::new(0, 0));
     }
 
     #[test]

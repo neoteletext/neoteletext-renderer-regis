@@ -100,6 +100,6 @@ fn the_second_page_is_drawn_on_and_shown_separately() {
 
 #[test]
 fn drawing_off_the_screen_is_clipped() {
-    let drawn = draw("P[-50,10]V[850,10]P[790,470]V[900,580]");
-    assert_eq!((drawn.at(0, 10), drawn.at(799, 10), drawn.at(799, 479)), (7, 7, 7));
+    let drawn = draw("P[-50,10]V[1010,10]P[950,530]V[1060,640]");
+    assert_eq!((drawn.at(0, 10), drawn.at(959, 10), drawn.at(959, 539)), (7, 7, 7));
 }

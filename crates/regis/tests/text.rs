@@ -13,8 +13,10 @@ fn picture(drawn: &Drawn, x: u32, y: u32, width: u32, height: u32) -> Vec<String
 
 /// The bounding box of everything lit: left, top, right, bottom.
 fn bounds(drawn: &Drawn) -> (u32, u32, u32, u32) {
-    let lit: Vec<(u32, u32)> =
-        (0..480).flat_map(|y| (0..800).map(move |x| (x, y))).filter(|(x, y)| drawn.at(*x, *y) != 0).collect();
+    let lit: Vec<(u32, u32)> = (0..regis::SCREEN_HEIGHT)
+        .flat_map(|y| (0..regis::SCREEN_WIDTH).map(move |x| (x, y)))
+        .filter(|(x, y)| drawn.at(*x, *y) != 0)
+        .collect();
     let xs = lit.iter().map(|point| point.0);
     let ys = lit.iter().map(|point| point.1);
     (xs.clone().min().unwrap(), ys.clone().min().unwrap(), xs.max().unwrap(), ys.max().unwrap())

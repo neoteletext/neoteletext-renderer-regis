@@ -44,7 +44,7 @@ const MOVING: u16 = 40;
 const MOVE_WORK_BUDGET: u64 = 12_000;
 
 /// A scene with something to lose: a background drawing (`G0`) that
-/// fills the screen and rules 40 lines across it, 30 squares in the scene
+/// fills the VT340's 800 by 480 of the screen and rules 40 lines across it, 30 squares in the scene
 /// layer, and the moving square in the sprites layer.
 fn scene() -> String {
     let mut stream = String::from("D(B1)W(I1)F(V[0,0][799,0][799,479][0,479])W(I8)");

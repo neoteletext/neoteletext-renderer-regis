@@ -62,7 +62,10 @@ pub use provided::{JoinedForm, JoiningType, ProvidedSet};
 pub use reader::{Part, Reader};
 pub use replay::{Pace, Replay};
 pub use scene::{AnimationState, CommittedDrawing, ForcedLook, Pick, Picture, Rectangle, ViewerState};
-pub use surface::{Canvas, SCREEN_HEIGHT, SCREEN_WIDTH, Screen};
+pub use surface::{
+    Canvas, SCREEN_HEIGHT, SCREEN_PIXELS, SCREEN_WIDTH, Screen, VT340_SCREEN_HEIGHT, VT340_SCREEN_PIXELS,
+    VT340_SCREEN_WIDTH,
+};
 pub use terminal::Terminal;
 pub use validator::Validator;
 pub use work::RepaintBudget;

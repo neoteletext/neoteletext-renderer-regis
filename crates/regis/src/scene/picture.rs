@@ -36,7 +36,7 @@ pub struct Pick {
     pub y: i32,
 }
 
-/// A composed picture of 800 by 480 pixels: what
+/// A composed picture of [`crate::SCREEN_WIDTH`] by [`crate::SCREEN_HEIGHT`] pixels: what
 /// [`Terminal::compose`](crate::Terminal::compose) makes.
 ///
 /// The caller owns it and lends it to each call, so its memory is reused.

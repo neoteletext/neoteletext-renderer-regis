@@ -1,7 +1,7 @@
 //! Draws points, lines and areas on a page under the write controls.
 #![allow(
     clippy::arithmetic_side_effects,
-    reason = "spans are clipped to the 800 by 480 page before any arithmetic on them"
+    reason = "spans are clipped to the page (SCREEN_WIDTH by SCREEN_HEIGHT) before any arithmetic on them"
 )]
 
 use super::Ink;

@@ -126,7 +126,8 @@ impl Bounds {
     }
 }
 
-/// One 800 by 480 graphics page. Each pixel is a colour-map address, 0 to 15.
+/// One graphics page of [`SCREEN_WIDTH`] by [`SCREEN_HEIGHT`] pixels
+/// (DEC-7789). Each pixel is a colour-map address, 0 to 15.
 /// Two pages are equal when their pixels are.
 #[derive(Clone, Debug)]
 pub struct Canvas {

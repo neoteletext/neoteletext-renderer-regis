@@ -34,7 +34,7 @@ fn composed(terminal: &mut Terminal, screen: &Screen) -> Picture {
 
 /// How many pixels of a row are inked.
 fn run(picture: &Picture, row: u32) -> usize {
-    (0..800).filter(|x| picture.canvas().pixel(*x, row) == Some(INK)).count()
+    (0..regis::SCREEN_WIDTH).filter(|x| picture.canvas().pixel(*x, row) == Some(INK)).count()
 }
 
 /// The inked pixels of each row, as the terminal paints now.

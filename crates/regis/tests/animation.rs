@@ -153,8 +153,9 @@ fn chains_of_frames_count_toward_the_nesting_cap() {
 
 #[test]
 fn a_commit_counts_the_dearest_frame_and_look_of_each_drawing() {
-    // One screen-filling fill costs about 384,000 units; 300 uses of it
-    // pass the cap of 100,000,000 only if the frame is counted.
+    // A fill of the VT340's 800 by 480 costs about 768,000 units, two a
+    // pixel; 300 uses of it pass MAX_REBUILD_WORK (135,000,000) only if
+    // the frame is counted.
     let fill = "F(V[0,0][799,0][799,479][0,479])";
     let users = |attribute: &str| {
         let sets: Vec<String> = (10..310).map(|number| format!("S{number}({attribute})")).collect();
@@ -577,7 +578,7 @@ fn layers_are_drawn_in_order_whatever_the_depths_and_children_follow_their_top_l
 /// drawing replays none of that drawing's contents.
 #[test]
 fn moving_a_drawing_over_a_background_drawing_replays_none_of_the_background() {
-    let background = "W(I2)F(V[0,0][799,0][799,479][0,479])W(I5)P[0,60]V[799,60]";
+    let background = "W(I2)F(V[0,0][959,0][959,539][0,539])W(I5)P[0,60]V[959,60]";
     let build = |layer: u8| format!("D(B1){background}D(E)D(B2){}D(E)D(S1(G{layer}),S2(G2,X100,Y50,I1),C)", square(3));
     let (mut terminal, screen, _) = fed(&build(0));
     let mut picture = Picture::new();
@@ -642,8 +643,8 @@ fn a_drawings_rectangle_follows_its_state_and_is_none_while_it_is_not_shown() {
     assert_eq!(terminal.bounds(1), Some(Rectangle { x: 100, y: 50, width: 50, height: 50 }));
     assert_eq!(terminal.bounds(2), Some(Rectangle { x: 130, y: 80, width: 20, height: 20 }));
     assert_eq!((terminal.bounds(3), terminal.bounds(4), terminal.bounds(0)), (None, None, None));
-    assert!(terminal.set_animation(1, AnimationState { position: Some((790, 470)), ..NONE }));
-    assert_eq!(terminal.bounds(1), Some(Rectangle { x: 790, y: 470, width: 10, height: 10 }));
+    assert!(terminal.set_animation(1, AnimationState { position: Some((950, 530)), ..NONE }));
+    assert_eq!(terminal.bounds(1), Some(Rectangle { x: 950, y: 530, width: 10, height: 10 }));
     assert_eq!(terminal.bounds(2), None, "the child is off the screen");
     assert!(terminal.set_animation(1, AnimationState { shown: Some(false), ..NONE }));
     assert_eq!((terminal.bounds(1), terminal.bounds(2)), (None, None));
@@ -711,7 +712,7 @@ fn a_validator_names_the_drawing_a_sheet_leaves_visible() {
     // lie off the screen or outside its clip rectangle.
     assert_eq!(visible(&format!("{masters}D(S41(V0),S42(V0),S5(X10),C)")), None);
     assert_eq!(visible(&format!("{masters}D(S5(X10),S41(V0,P5),S42(V0,P5),C)")), None);
-    assert_eq!(visible(&format!("{masters}D(S41(X800),S42(Y-20),C)")), None);
+    assert_eq!(visible(&format!("{masters}D(S41(X960),S42(Y-20),C)")), None);
     assert_eq!(visible(&format!("{masters}D(S41(C(X20,Y0,W5,H5)),S42(V0),C)")), None);
     // A shown drawing that draws through a hidden master does draw: as
     // its source, and as the frame in force.
@@ -764,7 +765,7 @@ fn the_visible_drawing_follows_the_animation_state() {
     assert_eq!(terminal.visible_drawing(), None);
     assert!(terminal.set_animation(1, AnimationState { shown: Some(true), ..NONE }));
     assert_eq!(terminal.visible_drawing(), Some(1));
-    assert!(terminal.set_animation(1, AnimationState { shown: Some(true), position: Some((800, 0)), ..NONE }));
+    assert!(terminal.set_animation(1, AnimationState { shown: Some(true), position: Some((960, 0)), ..NONE }));
     assert_eq!(terminal.visible_drawing(), None, "off the screen");
 }
 
@@ -796,7 +797,9 @@ fn every_pixel_a_drawing_writes_lies_inside_its_rectangle() {
             }
             for (index, (one, other)) in with.canvas().pixels().iter().zip(without.canvas().pixels()).enumerate() {
                 if one != other {
-                    let (x, y) = (u32::try_from(index % 800).unwrap(), u32::try_from(index / 800).unwrap());
+                    let screen_width = usize::try_from(regis::SCREEN_WIDTH).unwrap();
+                    let (x, y) =
+                        (u32::try_from(index % screen_width).unwrap(), u32::try_from(index / screen_width).unwrap());
                     let inside = (bounds.x..bounds.x + bounds.width).contains(&x)
                         && (bounds.y..bounds.y + bounds.height).contains(&y);
                     assert!(inside, "case {case}, drawing {number}: ({x}, {y}) outside {bounds:?}");
@@ -812,7 +815,7 @@ fn every_pixel_a_drawing_writes_lies_inside_its_rectangle() {
 
 /// How many pixels of a row hold a colour.
 fn run(picture: &Picture, row: u32, colour: u8) -> usize {
-    (0..800).filter(|x| pixel(picture, *x, row) == colour).count()
+    (0..regis::SCREEN_WIDTH).filter(|x| pixel(picture, *x, row) == colour).count()
 }
 
 #[test]
@@ -973,10 +976,10 @@ fn a_frame_drawn_in_a_drawings_place_is_painted_at_the_drawings_rate() {
 
 #[test]
 fn showing_hidden_drawings_cannot_take_a_repaint_over_the_cap() {
-    // 300 hidden drawings that each fill the screen five times: the
-    // commit counts none of them, and all of them shown would cost
-    // 576,000,000 work units.
-    let fill = "F(V[0,0][799,0][799,479][0,479])".repeat(5);
+    // 300 hidden drawings that each fill the 960 by 540 screen five times:
+    // the commit counts none of them, and all of them shown would cost
+    // about 1,555,000,000 work units.
+    let fill = "F(V[0,0][959,0][959,539][0,539])".repeat(5);
     let sets: Vec<String> = (10..310).map(|number| format!("S{number}(R1,V0)")).collect();
     let (mut terminal, mut screen, events) = fed(&format!("D(B1){fill}D(E)D(S1(V0),{},C)", sets.join(",")));
     assert_eq!(events, [Event::Committed(1)]);

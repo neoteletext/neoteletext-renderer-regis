@@ -6,7 +6,7 @@
 //! complement writing correct.
 #![allow(
     clippy::arithmetic_side_effects,
-    reason = "vertices are within 2^18 of the origin (see raster/arc.rs) and the mask is clipped to the 800 by 480 page"
+    reason = "vertices are within 2^18 of the origin (see raster/arc.rs) and the mask is clipped to the page (SCREEN_WIDTH by SCREEN_HEIGHT)"
 )]
 
 use alloc::vec;
