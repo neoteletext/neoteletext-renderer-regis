@@ -84,20 +84,37 @@ pub const MAX_CELL_SIDE: i32 = 2560;
 /// delay you can use is 32,767 ticks".
 pub const MAX_WAIT_TICKS: i32 = 32_767;
 
-/// Work units (pixels visited) granted for each input byte.
+/// The work bounds below were measured on the VT340's screen of
+/// [`VT340_SCREEN_PIXELS`](crate::VT340_SCREEN_PIXELS) (384,000) pixels and
+/// are scaled to NeoTeletext's screen of [`SCREEN_PIXELS`](crate::SCREEN_PIXELS)
+/// (518,400) by the ratio of pixels, 27/20, so that each keeps its measured
+/// meaning a pixel: a whole-screen fill costs that much more (DEC-7789,
+/// DEC-7792 item 11). Each is to be measured again on oldvga at 960 by 540
+/// (TODO-7793 step 3); until then the figures are the derivation alone.
+/// `value` × 518,400 / 384,000, rounded up.
+/// Used only on constants: the asserts below check its figures.
+const fn per_screen_pixels(value: u64) -> u64 {
+    value.saturating_mul(crate::SCREEN_PIXELS).div_ceil(crate::VT340_SCREEN_PIXELS)
+}
+
+/// Work units (pixels visited) granted for each input byte: 256 on the
+/// VT340's screen, 345.6 rounded up to 346 on NeoTeletext's (DEC-7792 item 11).
 /// REQ-7743 item 2: drawing work, the processor time a stream can ask
-/// for, made linear in its bytes. Measured 4 December 2026 against the ten
-/// pictures of `tests/data`: they spend 6 to 772 units a byte, the dearer
-/// only from the saved allowance ([`WORK_CAP`]).
-pub const WORK_PER_BYTE: u64 = 256;
-/// Work units that can be saved up; also the allowance at start.
+/// for, made linear in its bytes. Measured 4 December 2026 on the 800 by
+/// 480 screen against the ten pictures of `tests/data`: they spent 6 to 772
+/// units a byte, the dearer only from the saved allowance ([`WORK_CAP`]).
+pub const WORK_PER_BYTE: u64 = per_screen_pixels(256);
+/// Work units that can be saved up; also the allowance at start: 16,000,000
+/// on the VT340's screen, 21,600,000 on NeoTeletext's (DEC-7792 item 11).
 /// REQ-7743 item 2. Measured 4 December 2026 on oldvga (the reference
-/// Intel Core i3-4130, `x86_64` Linux, a release build): drawing as a
-/// stream is read costs 0.6 to 9.9 nanoseconds a unit, reading included,
-/// over the ten pictures of `tests/data`, so the cap is at most about 160
-/// ms of drawing at once. The heaviest of them, `galaxy.regis`, spends
-/// 3,331,849 units, a fifth of it, and none reaches it.
-pub const WORK_CAP: u64 = 16_000_000;
+/// Intel Core i3-4130, `x86_64` Linux, a release build) on the 800 by 480
+/// screen: drawing as a stream is read cost 0.6 to 9.9 nanoseconds a unit,
+/// reading included, over the ten pictures of `tests/data`, so 16,000,000
+/// was at most about 160 ms of drawing at once (216 ms at the rescaled
+/// figure, if a unit costs the same). The heaviest of them, `galaxy.regis`,
+/// spent 3,331,849 units, a fifth of it, and none reached it.
+pub const WORK_CAP: u64 = per_screen_pixels(16_000_000);
+const _: () = assert!(WORK_PER_BYTE == 346 && WORK_CAP == 21_600_000);
 
 /// The steps of painting (one drawing's contents replayed at one place) a
 /// picture keeps so that the next repaint can be partial; a scene of more
@@ -125,12 +142,13 @@ pub const DAMAGE_LOOKAHEAD_STEPS: usize = 64;
 /// one picture each second ([`RepaintBudget`](crate::RepaintBudget)):
 /// twice [`MAX_REBUILD_WORK`], so a picture at the cap of one repaint is
 /// repainted twice a second, about 28 % of one Apple M1 processor at the
-/// 140 milliseconds such a repaint was measured to take.
+/// 140 milliseconds such a repaint was measured to take on the 800 by 480
+/// screen (it follows [`MAX_REBUILD_WORK`]'s rescaling by 27/20).
 /// REQ-7743 item 2: the processor share of repainting numbered drawings.
 /// Measured 4 December 2026 on oldvga (Intel Core i3-4130, `x86_64` Linux,
-/// release build): a whole repaint of `surface3d.regis`, `lorenz.regis`
+/// release build, 800 by 480): a whole repaint of `surface3d.regis`, `lorenz.regis`
 /// and `galaxy.regis` as numbered drawings costs 0.68 to 1.7 nanoseconds a
-/// unit, so a second's budget is 136 to 340 milliseconds, 14 to 34 % of
+/// unit, so a second's budget was 136 to 340 milliseconds, 14 to 34 % of
 /// one of its cores. It is the one bound on animation's repainting
 /// (REQ-6368, REQ-6380).
 pub const REPAINT_WORK_PER_SECOND: u64 = 2 * MAX_REBUILD_WORK;
@@ -339,12 +357,15 @@ const NESTING_STACK_BYTES: usize = 512 * 1024;
 /// REQ-7743 item 2: the measurement the cap is derived from.
 const NESTING_LEVEL_STACK_BYTES: usize = 496;
 const _: () = assert!(MAX_DRAWING_DEPTH * NESTING_LEVEL_STACK_BYTES <= NESTING_STACK_BYTES);
-/// Work units one repaint of every visible numbered drawing may cost. The
-/// corpus's largest painting takes 67 million (14 November 2026).
+/// Work units one repaint of every visible numbered drawing may cost:
+/// 100 million on the VT340's screen, 135 million on NeoTeletext's (DEC-7792
+/// item 11). The corpus's largest painting took 67 million on the 800 by
+/// 480 screen (14 November 2026).
 /// REQ-7743 item 2: measured against the corpus (above); on oldvga a whole
-/// repaint costs 0.68 to 1.7 nanoseconds a unit (4 December 2026), so
-/// the cap is a repaint of 68 to 170 milliseconds there.
-pub const MAX_REBUILD_WORK: u64 = 100_000_000;
+/// repaint cost 0.68 to 1.7 nanoseconds a unit (4 December 2026, 800 by
+/// 480), so 100 million was a repaint of 68 to 170 milliseconds there.
+pub const MAX_REBUILD_WORK: u64 = per_screen_pixels(100_000_000);
+const _: () = assert!(MAX_REBUILD_WORK == 135_000_000);
 /// Work units each byte of a numbered drawing's contents costs each time
 /// the drawing is painted: what a byte executed out of a macrograph costs.
 /// REQ-7743 item 2: replay work. A weight, not calibrated on its own: the

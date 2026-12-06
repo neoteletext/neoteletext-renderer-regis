@@ -76,7 +76,7 @@ const MILLISECONDS_APART: u64 = 5;
 #[test]
 fn minimal_commits_cannot_buy_more_repaint_work_than_the_budget_allows() {
     // A scene near the cap of one repaint: a filled screen used 100 times.
-    let master = "D(B1)F(P[0,0]V[799,0][799,479][0,479])D(E)D(S1(V0))";
+    let master = "D(B1)F(V[0,0][959,0][959,539][0,539])D(E)D(S1(V0))";
     let uses = (0..100).map(|n| format!("D(S{}(R1))", n + 2)).collect::<Vec<_>>().concat();
     let mut terminal = Terminal::new();
     let mut screen = Screen::new();

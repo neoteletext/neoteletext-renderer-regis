@@ -267,12 +267,13 @@ fn a_chain_one_deeper_than_the_cap_is_refused_where_it_passes_it() {
 
 #[test]
 fn work_over_the_cap_fails_the_commit_and_hidden_drawings_cost_nothing() {
-    // One filled screen costs about 800 * 480 * 2 units; 200 uses pass 100 million.
-    let master = "D(B1)F(P[0,0]V[799,0][799,479][0,479])D(E)D(S1(V0))";
+    // One filled screen costs about 960 * 540 * 2 units; 200 uses pass
+    // MAX_REBUILD_WORK, 135 million (DEC-7792 item 11).
+    let master = "D(B1)F(V[0,0][959,0][959,539][0,539])D(E)D(S1(V0))";
     let uses = |count: u16| (0..count).map(|n| format!("D(S{}(R1))", n + 2)).collect::<Vec<_>>().concat();
     let (_, _, events, picture) = run(format!("{master}{}D(C)", uses(100)).as_bytes());
     assert_eq!(events, [Event::Committed(1)]);
-    assert!(picture.work() > 70_000_000 && picture.work() <= 100_000_000, "{}", picture.work());
+    assert!(picture.work() > 94_500_000 && picture.work() <= regis::limits::MAX_REBUILD_WORK, "{}", picture.work());
     let (_, _, events, _) = run(format!("{master}{}D(C)", uses(200)).as_bytes());
     assert_eq!(failure(&events), Some((CommitError::Work.code(), 0)));
     // Hidden, the same uses cost nothing.
