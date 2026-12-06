@@ -129,3 +129,60 @@ fn a_cell_being_loaded_reads_hexadecimal() {
     // What follows would still be read as digits.
     assert!(!rest);
 }
+
+/// Every part `bytes` hold with its place and bytes, read a byte at a
+/// time from `at`, as the converter reads a stream.
+fn read_found(at: usize, bytes: &[u8]) -> Vec<super::Found> {
+    let mut reader = Reader::new();
+    let mut found = Vec::new();
+    for (offset, byte) in (at..).zip(bytes) {
+        reader.read_found(offset, &[*byte], &mut |part| found.push(part));
+    }
+    found
+}
+
+#[test]
+fn an_extent_reports_its_bytes_its_values_and_whose_option_it_is() {
+    use super::Place;
+    // DEC-7792 item 5: the converter rewrites an addressing option's
+    // corners in place, so it needs their bytes and their values.
+    let found = read_found(100, b"S(A[ -27 ,0][825,479])P[+5,]S[1,2]");
+    let extents: Vec<_> = found
+        .iter()
+        .filter(|found| found.part == Part::Extent)
+        .map(|found| {
+            let extent = found.extent.unwrap();
+            (found.place, found.start, found.end, extent.x.map(|axis| axis.value), extent.y.map(|axis| axis.value))
+        })
+        .collect();
+    assert_eq!(
+        extents,
+        [
+            (Place::Options(b'S'), 103, 112, Some(-27), Some(0)),
+            (Place::Options(b'S'), 112, 121, Some(825), Some(479)),
+            (Place::Command(Some(b'P')), 123, 128, Some(5), None),
+            (Place::Command(Some(b'S')), 129, 134, Some(1), Some(2)),
+        ]
+    );
+    let option = found.iter().find(|found| matches!(found.part, Part::Option { .. })).unwrap();
+    assert_eq!((option.place, option.start, option.end), (Place::Options(b'S'), 102, 103));
+}
+
+#[test]
+fn an_extent_cut_by_a_resynchronisation_reports_no_stale_start() {
+    let found = read_found(0, b"P[1;V[2,3]");
+    let extent = found.iter().find(|found| found.part == Part::Extent).unwrap();
+    assert_eq!((extent.start, extent.end), (5, 10));
+}
+
+#[test]
+fn a_reader_knows_when_a_string_or_definition_is_left_open() {
+    for (bytes, unfinished) in
+        [(&b"T'abc"[..], true), (b"@:Aab", true), (b"@", true), (b"T'abc'", false), (b"V[1,", false)]
+    {
+        let mut reader = Reader::new();
+        reader.read(bytes, &mut |_| {});
+        assert_eq!(reader.unfinished(), unfinished, "{bytes:?}");
+        assert_eq!(reader.defining(), bytes.starts_with(b"@:"), "{bytes:?}");
+    }
+}

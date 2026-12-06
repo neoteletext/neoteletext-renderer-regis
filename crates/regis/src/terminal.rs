@@ -1,7 +1,7 @@
 //! The terminal: the public face of the renderer.
 
 mod source;
-mod stream;
+pub(crate) mod stream;
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -116,6 +116,12 @@ impl Terminal {
     #[must_use]
     pub fn has_drawings(&self) -> bool {
         self.scene.commits() != 0 || self.scene.any_committed()
+    }
+
+    /// The background colour the stream's last screen erase (`S(E)`) filled
+    /// the page with, if it erased.
+    pub(crate) const fn erased_with(&self) -> Option<u8> {
+        self.base.machine.erased_with
     }
 
     /// The work units drawing outside numbered drawings has cost since the

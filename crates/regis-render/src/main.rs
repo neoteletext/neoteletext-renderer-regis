@@ -3,7 +3,11 @@
 //! ```text
 //! regis-render [--font FILE] [--teletext ENGINE] [--page N] [--macrograph-reports] INPUT OUTPUT.png|OUTPUT.ppm
 //! regis-render --frames TICKS [--frame-step K] [--script FILE|-] [--default-rate N] [--pace BYTES/TICKS] INPUT OUTPUT.png|OUTPUT.ppm
+//! regis-render convert [--font FILE] [--max-bytes N] [--report FILE] INPUT OUTPUT
 //! ```
+//!
+//! `convert` converts a picture drawn for the VT340's 800 by 480 screen to
+//! the 960 by 540 one ([`convert`]; DEC-7792 item 5).
 //!
 //! With `--frames` the picture's animation is played for that many ticks
 //! of a sixtieth of a second and an image written every `K` ticks and at
@@ -41,6 +45,7 @@
 
 mod arguments;
 mod checksum;
+mod convert;
 mod picture;
 mod play;
 mod png;
@@ -61,11 +66,12 @@ use regis::{Event, Font, Replay, Screen, Terminal};
 /// 143 KB, a hundredth of it.
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 
-const ESCAPE: u8 = 0x1B;
-const DCS: u8 = 0x90;
-
 fn main() -> ExitCode {
-    let arguments = match Arguments::parse(std::env::args().skip(1)) {
+    let mut words = std::env::args().skip(1).peekable();
+    if words.next_if(|word| word == "convert").is_some() {
+        return converted(words);
+    }
+    let arguments = match Arguments::parse(words) {
         Ok(arguments) => arguments,
         Err(message) => {
             eprintln!("regis-render: {message}\n{}", arguments::USAGE);
@@ -81,10 +87,40 @@ fn main() -> ExitCode {
     }
 }
 
-/// Reads a file, refusing one over the limit.
+/// `regis-render convert`.
+fn converted(words: impl Iterator<Item = String>) -> ExitCode {
+    let arguments = match convert::Arguments::parse(words) {
+        Ok(arguments) => arguments,
+        Err(message) => {
+            eprintln!("regis-render convert: {message}\n{}", convert::USAGE);
+            return ExitCode::from(2);
+        }
+    };
+    let max_input_bytes = usize::try_from(MAX_INPUT_BYTES).unwrap_or(usize::MAX);
+    match load_font(arguments.font.as_deref()).and_then(|font| convert::run(&arguments, &font, max_input_bytes)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("regis-render convert: {message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// The VT340's characters, used when no `--font` is given.
 const VT340_FONT: &str = include_str!("../../../fonts/vt340.regisfont");
 
+/// The font in the file named, or the VT340's.
+fn load_font(path: Option<&str>) -> Result<Font, String> {
+    match path {
+        Some(path) => {
+            let text = String::from_utf8(read_bounded(path)?).map_err(|_| format!("{path}: not UTF-8 text"))?;
+            Font::parse(&text).map_err(|error| format!("{path}: {error}"))
+        }
+        None => Font::parse(VT340_FONT).map_err(|error| format!("built-in font: {error}")),
+    }
+}
+
+/// Reads a file, refusing one over the limit.
 fn read_bounded(path: &str) -> Result<Vec<u8>, String> {
     let file = fs::File::open(path).map_err(|error| format!("{path}: {error}"))?;
     let mut bytes = Vec::new();
@@ -97,14 +133,7 @@ fn read_bounded(path: &str) -> Result<Vec<u8>, String> {
 
 fn run(arguments: &Arguments) -> Result<(), String> {
     let mut terminal = Terminal::new();
-    let font = match &arguments.font {
-        Some(path) => {
-            let text = String::from_utf8(read_bounded(path)?).map_err(|_| format!("{path}: not UTF-8 text"))?;
-            Font::parse(&text).map_err(|error| format!("{path}: {error}"))?
-        }
-        None => Font::parse(VT340_FONT).map_err(|error| format!("built-in font: {error}"))?,
-    };
-    terminal.set_font(font);
+    terminal.set_font(load_font(arguments.font.as_deref())?);
     if let Some(engine) = &arguments.teletext {
         for (number, set) in (0..).zip(teletext_sets::load(Path::new(engine))?) {
             terminal.set_provided_set(number, set).map_err(|error| format!("provided set {number}: {error}"))?;
@@ -119,7 +148,7 @@ fn run(arguments: &Arguments) -> Result<(), String> {
     let mut screen = Screen::new();
     // A stream with a device control string is fed as a terminal would
     // receive it; anything else is taken to be bare ReGIS commands.
-    let framed = input.windows(2).any(|pair| pair == [ESCAPE, b'P']) || input.contains(&DCS);
+    let framed = regis::widen::is_framed(&input);
     // With no pace the replay feeds every byte at once.
     let mut replay = if framed { Replay::framed() } else { Replay::new() };
     replay.set_pace(arguments.pace);

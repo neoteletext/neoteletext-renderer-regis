@@ -90,6 +90,7 @@ impl Machine {
             && let Some(canvas) = screen.page_mut(self.page)
         {
             canvas.clear(self.pen.background);
+            self.erased_with = Some(self.pen.background);
         }
         self.pen.write.shade = None;
         if let Some(temporary) = &mut self.pen.temporary {

@@ -75,6 +75,10 @@ pub(crate) struct Machine {
     pub(super) shade_option: ShadeOption,
 
     pub(super) cursor_visible: bool,
+    /// The background colour (an output map location) the last erase done
+    /// filled the page with, or `None` if no erase was done: the colour of
+    /// the side bands of a converted picture (`widen`, DEC-7792 item 3).
+    pub(crate) erased_with: Option<u8>,
     pub(super) fault: Fault,
     pub(super) macrograph_reports: bool,
     pub(crate) macrographs: Macrographs,
@@ -131,6 +135,7 @@ impl Machine {
             map_location: None,
             shade_option: ShadeOption::default(),
             cursor_visible: true,
+            erased_with: None,
             fault: Fault::default(),
             macrograph_reports: false,
             macrographs: Macrographs::default(),

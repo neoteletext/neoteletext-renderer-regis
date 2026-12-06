@@ -15,7 +15,16 @@ point.
 ```sh
 cargo run --release -p regis-render -- picture.regis picture.png
 cargo run --release -p regis-minify -- picture.regis shorter.regis
+cargo run --release -p regis-render -- convert --report report.txt vt340.regis widened.regis
 ```
+
+`regis-render convert` (the library's `regis::widen`) converts a picture
+drawn for the VT340's 800 by 480 screen to the 960 by 540 one through
+ReGIS's own display addressing: `S(A[-27,0][825,479])` at its start, its
+own addressing composed with it, and the 30-pixel side bands cleared at
+its end (DEC-7792 items 1 to 5). It refuses, for re-authoring, numbered
+drawings, scrolling, a macrograph that sets addressing or scrolls, and a
+picture the renderer stops at its work limit.
 
 `regis-minify` (`crates/regis-minify`) rewrites ReGIS shorter without
 changing what it draws, and proves it by drawing both.

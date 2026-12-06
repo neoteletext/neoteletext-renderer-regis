@@ -4,7 +4,7 @@ use regis::Pace;
 use regis::limits::MAX_PAINT_RATE;
 
 /// How to call the program.
-pub(crate) const USAGE: &str = "usage: regis-render [--font FILE] [--teletext ENGINE] [--page 0|1] [--macrograph-reports] [--frames TICKS [--frame-step K] [--script FILE|-] [--default-rate N] [--pace BYTES/TICKS]] INPUT OUTPUT.png|OUTPUT.ppm";
+pub(crate) const USAGE: &str = "usage: regis-render [--font FILE] [--teletext ENGINE] [--page 0|1] [--macrograph-reports] [--frames TICKS [--frame-step K] [--script FILE|-] [--default-rate N] [--pace BYTES/TICKS]] INPUT OUTPUT.png|OUTPUT.ppm\n       regis-render convert [--font FILE] [--max-bytes N] [--report FILE] INPUT OUTPUT";
 
 /// What the command line asked for.
 #[derive(Debug, Default, PartialEq, Eq)]

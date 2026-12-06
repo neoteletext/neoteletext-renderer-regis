@@ -33,13 +33,21 @@ impl Default for Addressing {
 impl Addressing {
     /// Addressing with the given corners, or `None` if they span nothing.
     pub(crate) fn new(top_left: Point, bottom_right: Point) -> Option<Self> {
+        Self::on_screen(top_left, bottom_right, Point::new(Canvas::width_i32() - 1, Canvas::height_i32() - 1))
+    }
+
+    /// Addressing with the given corners on a screen whose last column and
+    /// row are `last`: the renderer's own screen through [`Addressing::new`],
+    /// and the VT340's 800 by 480 for the conversion of pictures drawn for
+    /// it (DEC-7792 item 4).
+    pub(crate) fn on_screen(top_left: Point, bottom_right: Point, last: Point) -> Option<Self> {
         let span_x = i64::from(bottom_right.x) - i64::from(top_left.x);
         let span_y = i64::from(bottom_right.y) - i64::from(top_left.y);
         if span_x == 0 || span_y == 0 {
             return None;
         }
-        let last_column = i64::from(Canvas::width_i32()) - 1;
-        let last_row = i64::from(Canvas::height_i32()) - 1;
+        let last_column = i64::from(last.x);
+        let last_row = i64::from(last.y);
         // The smaller of the two scales keeps the whole area on the screen.
         let (scale_numerator, scale_denominator) = if last_column * span_y.abs() <= last_row * span_x.abs() {
             (last_column, span_x.abs())
@@ -90,6 +98,17 @@ impl Addressing {
     /// A displacement in user units as one in pixels, turned with the axes.
     pub(crate) fn offset(self, dx: i32, dy: i32) -> (i32, i32) {
         (self.scaled(i64::from(dx) * i64::from(self.sign_x)), self.scaled(i64::from(dy) * i64::from(self.sign_y)))
+    }
+
+    /// Pixels per user unit, as a numerator and a positive denominator.
+    pub(crate) const fn scale(self) -> (i64, i64) {
+        (self.scale_numerator, self.scale_denominator)
+    }
+
+    /// +1 where an axis grows rightward or downward, -1 where it is
+    /// reversed: x, then y.
+    pub(crate) const fn signs(self) -> (i32, i32) {
+        (self.sign_x, self.sign_y)
     }
 
     /// The user coordinates of the screen's top-left corner.

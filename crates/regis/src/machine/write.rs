@@ -19,7 +19,7 @@ pub(crate) struct ShadeOption {
 }
 
 /// The planes a VT340 has: a mask of four bits (manual chapter 3, table 3-3).
-const ALL_PLANES: i32 = 15;
+pub(crate) const ALL_PLANES: i32 = 15;
 /// The rows of a stored cell a shading character shows of its ten.
 const SHADING_ROWS: i32 = 8;
 const CELL_ROWS: i32 = 10;

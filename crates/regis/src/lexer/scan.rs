@@ -54,6 +54,11 @@ impl Lexer {
         matches!(self.state, State::Quote(..))
     }
 
+    /// Whether an extent's brackets are open: `[` read and `]` not yet.
+    pub(crate) const fn in_extent(&self) -> bool {
+        matches!(self.state, State::Extent(_))
+    }
+
     /// Whether no token is in progress and nothing waits to be read again.
     pub(crate) const fn is_idle(&self) -> bool {
         matches!(self.state, State::Idle) && self.replay_len == 0

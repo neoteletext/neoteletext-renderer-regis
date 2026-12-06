@@ -36,7 +36,7 @@ enum State {
 
 /// What one byte of the stream is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Step {
+pub(crate) enum Step {
     /// Not part of ReGIS.
     Outside,
     /// A ReGIS string begins; `restart` for modes 1 and 3, which begin "at
@@ -48,18 +48,18 @@ pub(super) enum Step {
 
 /// The framing state.
 #[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Stream {
+pub(crate) struct Stream {
     state: State,
     eight_bit: bool,
 }
 
 impl Stream {
-    pub(super) const fn recognise_eight_bit_controls(&mut self, recognise: bool) {
+    pub(crate) const fn recognise_eight_bit_controls(&mut self, recognise: bool) {
         self.eight_bit = recognise;
     }
 
     /// Whether the last byte left the stream inside ReGIS commands.
-    pub(super) const fn in_regis(&self) -> bool {
+    pub(crate) const fn in_regis(&self) -> bool {
         matches!(self.state, State::Regis)
     }
 
@@ -67,7 +67,7 @@ impl Stream {
         clippy::match_same_arms,
         reason = "the arms are tried in order, so equal results cannot be merged across the arms between them"
     )]
-    pub(super) fn step(&mut self, byte: u8) -> Step {
+    pub(crate) fn step(&mut self, byte: u8) -> Step {
         // Unless asked for, the 8-bit controls are bytes like any other.
         let byte = if !self.eight_bit && matches!(byte, DCS | STRING_TERMINATOR) { ORDINARY } else { byte };
         let (state, step) = match (self.state, byte) {

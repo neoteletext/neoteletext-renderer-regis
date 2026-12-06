@@ -18,7 +18,7 @@
 
 use alloc::vec::Vec;
 
-use crate::lexer::{DigitMode, Lexer, Token};
+use crate::lexer::{DigitMode, Extent, Lexer, Token};
 use crate::limits::MAX_NESTING;
 use crate::machine::Command;
 
@@ -70,6 +70,32 @@ pub enum Part {
     Resynchronisation,
 }
 
+/// Where a [`Found`] part stands among the commands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// At command level, with the key letter of the command then in force.
+    Command(Option<u8>),
+    /// Directly inside the options of the command with this key letter.
+    Options(u8),
+    /// Deeper inside options, or inside a parenthesis no command opened.
+    Nested,
+}
+
+/// A [`Part`] with where it stands and the bytes it was read from, for
+/// a reader that rewrites a stream in place (`widen`, DEC-7792 item 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Found {
+    pub(crate) part: Part,
+    pub(crate) place: Place,
+    /// The first byte, counted as [`Reader::read_found`] was told: an
+    /// extent's `[`; otherwise the byte that completed the part.
+    pub(crate) start: usize,
+    /// One past the last byte: past an extent's `]`.
+    pub(crate) end: usize,
+    /// An extent's values, as the interpreter's lexer reads them.
+    pub(crate) extent: Option<Extent>,
+}
+
 /// Where a `@` has left the reader (chapter 9).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum At {
@@ -111,6 +137,10 @@ pub struct Reader {
     loading_cell: bool,
     /// The bytes of the quoted string being read.
     string_bytes: usize,
+    /// Where the byte being read stands, as [`Reader::read_found`] counts.
+    offset: usize,
+    /// Where the `[` of the extent being read stood.
+    extent_start: Option<usize>,
 }
 
 impl Reader {
@@ -122,17 +152,65 @@ impl Reader {
 
     /// Reads `bytes`, giving each [`Part`] to `found` in order.
     pub fn read(&mut self, bytes: &[u8], found: &mut dyn FnMut(Part)) {
-        for &byte in bytes {
+        self.read_found(self.offset, bytes, &mut |part| found(part.part));
+    }
+
+    /// Reads `bytes`, whose first stands at `at` in the caller's counting,
+    /// giving each part to `found` in order with its place and bytes.
+    pub(crate) fn read_found(&mut self, at: usize, bytes: &[u8], found: &mut dyn FnMut(Found)) {
+        for (offset, &byte) in (at..).zip(bytes) {
+            self.offset = offset;
             self.byte(byte, found);
         }
+        self.offset = at.saturating_add(bytes.len());
     }
 
     /// Ends the input: gives a string or number that was waiting only for
     /// the byte after it, as the interpreter's lexer does at the end.
     pub fn finish(&mut self, found: &mut dyn FnMut(Part)) {
+        self.finish_found(&mut |part| found(part.part));
+    }
+
+    /// [`Reader::finish`], giving each part with its place and bytes.
+    pub(crate) fn finish_found(&mut self, found: &mut dyn FnMut(Found)) {
         if let Some(token) = self.lexer.finish() {
             self.token(&token, found);
         }
+    }
+
+    /// Whether a macrograph's definition is being read: its bytes, up to
+    /// `@;`, are not read as commands (chapter 9).
+    pub(crate) const fn defining(&self) -> bool {
+        matches!(self.at, At::Defining { .. })
+    }
+
+    /// Whether the bytes read end inside a quoted string, a macrograph's
+    /// definition or a `@` waiting for its letter: bytes after them are not
+    /// read as commands.
+    pub(crate) fn unfinished(&self) -> bool {
+        self.lexer.in_string() || self.at != At::None
+    }
+
+    /// Gives `part` to `found`, standing at the byte being read.
+    fn give(&self, found: &mut dyn FnMut(Found), part: Part, place: Place) {
+        let end = self.offset.saturating_add(1);
+        found(Found { part, place, start: self.offset, end, extent: None });
+    }
+
+    /// Where a part found inside parentheses stands.
+    fn inner_place(&self) -> Place {
+        match self.opened.last() {
+            Some(Open::Options(command)) if self.overflow == 0 => Place::Options(*command),
+            _ => Place::Nested,
+        }
+    }
+
+    /// Gives an extent with its values and bytes, from its `[` to the
+    /// byte being read, its `]`.
+    fn give_extent(&mut self, found: &mut dyn FnMut(Found), extent: Extent, place: Place) {
+        let end = self.offset.saturating_add(1);
+        let start = self.extent_start.take().unwrap_or(self.offset);
+        found(Found { part: Part::Extent, place, start, end, extent: Some(extent) });
     }
 
     /// Whether the bytes read end where a command may begin, and the
@@ -150,7 +228,7 @@ impl Reader {
             && self.digit_mode() == DigitMode::Bare
     }
 
-    fn byte(&mut self, byte: u8, found: &mut dyn FnMut(Part)) {
+    fn byte(&mut self, byte: u8, found: &mut dyn FnMut(Found)) {
         if self.lexer.in_string() {
             // "ReGIS does not recognize any commands in a quoted text
             // string" (chapter 9); the closing quote is counted here and
@@ -164,13 +242,15 @@ impl Reader {
             At::None => self.lex(byte, found),
             At::Seen => match byte {
                 b':' => self.at = At::Letter,
-                b'.' => found(Part::ClearMacrographs),
-                _ if byte.is_ascii_alphabetic() => found(Part::Call(byte.to_ascii_uppercase())),
-                _ => found(Part::StrayAt(byte)),
+                b'.' => self.give(found, Part::ClearMacrographs, Place::Nested),
+                _ if byte.is_ascii_alphabetic() => {
+                    self.give(found, Part::Call(byte.to_ascii_uppercase()), Place::Nested);
+                }
+                _ => self.give(found, Part::StrayAt(byte), Place::Nested),
             },
             At::Letter => {
                 if byte.is_ascii_alphabetic() {
-                    found(Part::Definition(byte.to_ascii_uppercase()));
+                    self.give(found, Part::Definition(byte.to_ascii_uppercase()), Place::Nested);
                     self.at = At::Defining { at_seen: false };
                 }
             }
@@ -182,11 +262,14 @@ impl Reader {
         }
     }
 
-    fn lex(&mut self, byte: u8, found: &mut dyn FnMut(Part)) {
+    fn lex(&mut self, byte: u8, found: &mut dyn FnMut(Found)) {
         loop {
             let lexed = self.lexer.push(byte, self.digit_mode());
             if let Some(token) = lexed.token {
                 self.token(&token, found);
+            }
+            if self.lexer.in_extent() && self.extent_start.is_none() {
+                self.extent_start = Some(self.offset);
             }
             if lexed.consumed {
                 break;
@@ -230,18 +313,21 @@ impl Reader {
         }
     }
 
-    fn token(&mut self, token: &Token, found: &mut dyn FnMut(Part)) {
+    fn token(&mut self, token: &Token, found: &mut dyn FnMut(Found)) {
         if *token == Token::Resync {
-            // `;` closes whatever was open and waits for a key letter.
+            // `;` closes whatever was open and waits for a key letter; it
+            // also ends an extent left open (`lexer/scan.rs`).
             self.opened.clear();
             self.overflow = 0;
             self.command = None;
             self.loading_cell = false;
-            found(Part::Resynchronisation);
+            self.extent_start = None;
+            self.give(found, Part::Resynchronisation, Place::Command(None));
             return;
         }
         if let Token::Text { .. } = token {
-            found(Part::Text { bytes: self.string_bytes.saturating_sub(1) });
+            let place = if self.at_command_level() { Place::Command(self.command) } else { self.inner_place() };
+            self.give(found, Part::Text { bytes: self.string_bytes.saturating_sub(1) }, place);
             self.string_bytes = 0;
         }
         if self.at_command_level() {
@@ -256,21 +342,23 @@ impl Reader {
                     if self.overflow == 0
                         && let Some(Open::Options(command)) = self.opened.last()
                     {
-                        found(Part::Option { command: *command, letter: *letter });
+                        let command = *command;
+                        self.give(found, Part::Option { command, letter: *letter }, Place::Options(command));
                     }
                 }
-                Token::Extent(_) => found(Part::Extent),
+                Token::Extent(extent) => self.give_extent(found, *extent, self.inner_place()),
                 _ => {}
             }
         }
     }
 
     /// A token at command level, as the interpreter's `argument` takes it.
-    fn argument(&mut self, token: &Token, found: &mut dyn FnMut(Part)) {
+    fn argument(&mut self, token: &Token, found: &mut dyn FnMut(Found)) {
         let in_fill = self.in_fill();
+        let place = Place::Command(self.command);
         match token {
             Token::Letter(letter) => {
-                found(Part::Command { letter: *letter, in_fill });
+                self.give(found, Part::Command { letter: *letter, in_fill }, place);
                 if let Some(command) = Command::of(*letter)
                     && (!in_fill || command.allowed_in_fill())
                 {
@@ -293,8 +381,8 @@ impl Reader {
                 self.close();
                 self.command = Some(b'F');
             }
-            Token::Extent(_) => found(Part::Extent),
-            Token::Digit(_) => found(Part::PixelVector),
+            Token::Extent(extent) => self.give_extent(found, *extent, place),
+            Token::Digit(_) => self.give(found, Part::PixelVector, place),
             Token::Text { bytes, .. } if self.command == Some(b'L') => self.loading_cell = !bytes.is_empty(),
             _ => {}
         }

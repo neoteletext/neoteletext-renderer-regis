@@ -51,6 +51,7 @@ mod surface;
 mod terminal;
 mod text;
 mod validator;
+pub mod widen;
 mod work;
 mod write;
 
