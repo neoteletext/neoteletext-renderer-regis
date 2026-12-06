@@ -12,7 +12,8 @@ An inventory of every limit a page drawn in ReGIS meets in NeoTeletext, read fro
 
 | Limit | Value | Where |
 |---|---|---|
-| Size | 800 × 480 pixels | renderer |
+| Size | 960 × 540 pixels (DEC-7789; the VT340's own is 800 × 480) | renderer |
+| Text grid | 60 columns by 27 rows of 16 × 20 cells (`TEXT_COLUMNS`, `TEXT_ROWS`; DEC-7792 item 9) | renderer |
 | Colours | 16 from a colour map | renderer |
 | Graphics pages | 2 | renderer |
 | Coordinates | −32,768 to 32,767 | renderer |
@@ -31,7 +32,7 @@ Constants in `crates/regis/src/limits.rs`.
 | Character cell side | 2,560 pixels |
 | Pattern multiplier | 16 |
 | Curve pieces between points | One for each 6 pixels of the span, at least 4; each paid 4 work units from the drawing allowance before it is drawn (4 December 2026, DEC-7745) |
-| Drawing allowance | 256 work units earned per byte received, 16,000,000 held |
+| Drawing allowance | 346 work units earned per byte received, 21,600,000 held (256 and 16,000,000 on the 800 × 480 screen, scaled by its pixels, 27/20, DEC-7792 item 11; to be measured again on oldvga) |
 | Font file | 1 MB |
 | Reply to the host | 4,096 bytes |
 | Events returned per feed | 1,024 |
@@ -48,11 +49,11 @@ Constants in `crates/regis/src/limits.rs`.
 | What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,263,764 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
 | Bytes waiting for one commit | 8 MB |
 | Nesting through parents, sources, looks and frames | 1,000, from the stack painting may take (16 before 5 December 2026; REQ-7743) |
-| Work of one repaint | 100,000,000 units |
+| Work of one repaint | 135,000,000 units (100,000,000 on the 800 × 480 screen, scaled by 27/20) |
 | Cost per drawing painted, and per byte replayed | 64 units each |
 | Steps kept for partial repaint | 16,384 (more means a whole repaint every time) |
 | Rectangles of one partial repaint | 8 (more are joined); a step added or taken away is matched 64 steps ahead |
-| Repaint budget | 200,000,000 units a second, 200,000,000 held |
+| Repaint budget | 270,000,000 units a second, 270,000,000 held |
 
 ## ReGIS v2 animation
 
@@ -69,7 +70,7 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 262,144 | Pacing ends: everything held and pushed is fed at once |
 | Drawings holding animation state | Any committed drawing, each state charged `ANIMATED_ENTRY_BYTES` (104 bytes on a 64-bit target) in `held_bytes()` and `MAX_HELD_BYTES` (the count of 64 was removed on 4 December 2026, DEC-7745) | — |
 | Drawings cycling their frames | Any; the receiver paces the repainting by its repaint budget (the count of 16 was removed on 4 December 2026, DEC-7745) | A frame whose turn passes unpainted is skipped (ANIM-16) |
-| Showing a drawing the stream hid | The scene must still cost no more than 100,000,000 units to repaint | The shown part of the state is refused |
+| Showing a drawing the stream hid | The scene must still cost no more than 135,000,000 units to repaint | The shown part of the state is refused |
 
 ## Server and wire
 
@@ -100,11 +101,11 @@ A run is one drawing's pixels along one row of the picture. Many small separate 
 
 | Limit | Value |
 |---|---|
-| Pointer precision | One picture pixel when the picture is shown 800 wide or more; coarser when shown smaller |
+| Pointer precision | One picture pixel when the picture is shown 960 wide or more; coarser when shown smaller |
 | Hover events | Mouse or pen only, never a finger |
 
 ## Observations for the sandbox
 
-- **Most of the v2 caps are far above what a page uses.** The largest demonstration page costs about 1.3 million work units against a cap of 100 million, and a few kilobytes against 4 MB. They are safety limits, not creative constraints.
-- **The limits an author actually meets are the plain ones:** 16 colours, 800 × 480, 64 links, and the two silent pick-record bounds.
+- **Most of the v2 caps are far above what a page uses.** The largest demonstration page costs about 1.3 million work units against a cap of 135 million, and a few kilobytes against 4 MB. They are safety limits, not creative constraints.
+- **The limits an author actually meets are the plain ones:** 16 colours, 960 × 540, 64 links, and the two silent pick-record bounds.
 - **Constraints that force creativity would be new, much lower numbers,** for example a few hundred drawings, a small total byte size for a page, or a repaint budget low enough to feel. Those are design choices; the code would take them as changed constants.

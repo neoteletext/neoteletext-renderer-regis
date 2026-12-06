@@ -33,7 +33,7 @@ These are the constraints the design was held to.
 
 ## Model
 
-The screen is the v1 picture with numbered drawings laid over it.
+The screen is the v1 picture with numbered drawings laid over it. It is 960 by 540 pixels, NeoTeletext's own screen (DEC-7789), wider than the VT340's 800 by 480; default addressing covers it one pixel a unit.
 
 - **Base.** Any command outside a numbered drawing executes immediately on the bitmap, as today. A stream with no `D` command takes the existing code path, so compatibility holds by construction.
 - **Numbered drawings.** Each holds ordinary ReGIS commands, kept by the renderer and replayed when the screen needs repainting. They appear over the base in depth order.
@@ -160,9 +160,9 @@ The renderer makes the picture each time its caller asks for one: the base, then
 
 A commit of a dozen bytes, or a movement of the viewer's pointer, can cause a repaint that costs up to the cap on one repaint, so repaint work cannot be bounded by the bytes received. It is bounded by time. Added on 16 November 2026.
 
-- **The rule:** a receiver spends at most 200,000,000 work units a second repainting one picture, and holds at most 200,000,000 in hand. A repaint may start while anything is in hand, is paid for in full, and what it overdraws is earned back before the next.
+- **The rule:** a receiver spends at most 270,000,000 work units a second repainting one picture, and holds at most 270,000,000 in hand (200,000,000 on the 800 by 480 screen, scaled by its pixels, 27/20, with the screen of 960 by 540, DEC-7792 item 11). A repaint may start while anything is in hand, is paid for in full, and what it overdraws is earned back before the next.
 - **Held back, never dropped:** while nothing is in hand the receiver keeps showing the picture it has. However many commits and changes of viewer state arrive meanwhile, it makes one repaint when the budget allows, of the latest scene. Bytes are still read as they arrive and commits still succeed or fail in order; only the picture is late.
-- **The bound:** over any `t` seconds, one picture's repaints cost at most 200,000,000 + `t` × 200,000,000 + 100,000,000 work units.
+- **The bound:** over any `t` seconds, one picture's repaints cost at most 270,000,000 + `t` × 270,000,000 + 135,000,000 work units.
 - **Who keeps it:** the receiver, since the renderer has no clock. The renderer supplies the meter (`RepaintBudget`), which is told how much time has passed.
 - Both figures are starting values, to be confirmed by measurement on real pages.
 
@@ -465,7 +465,7 @@ Starting values, to be confirmed by measurement. They are derived from the platf
 | Stored contents | 4 MB | About 25 times the largest measured painting |
 | Staged operations | 8 MB | Sending a whole scene at once is one commit holding: the contents plus up to about 3.4 MB of wrappers and attributes (65,535 drawings at roughly 50 bytes each) |
 | Chain depth | 1,000 | Parent, source, look and frame links counted together: the nesting reached while drawing. Set by the stack each level takes, 496 bytes measured, within half of a 1 MiB stack (`MAX_DRAWING_DEPTH`) |
-| Rendering work | 100,000,000 work units per full rebuild, counting 64 for each byte of contents replayed and 64 for each drawing painted beside the pixels visited | Bytes are a poor measure: a few bytes can fill a large circle or draw size-16 text, so the cap is in the renderer's own work units (pixels visited). Measured on the corpus (14 November 2026, M1 Mac mini): full paintings take 12 to 19 million units at the median and 67 million at most (a 274 KB painting); dashboard and game screens take 2 to 4 million. Rendering runs at about 0.7 million units per millisecond, so the cap covers every measured picture with half again in hand and bounds a full rebuild at about 140 ms on that machine. A drawing's work is metered independent of position and clipping, so it is a fixed number per definition. A reused drawing counts each time it is drawn, and macrograph calls count expanded |
+| Rendering work | 135,000,000 work units per full rebuild (100,000,000 on the 800 by 480 screen, scaled by 27/20, DEC-7792 item 11), counting 64 for each byte of contents replayed and 64 for each drawing painted beside the pixels visited | Bytes are a poor measure: a few bytes can fill a large circle or draw size-16 text, so the cap is in the renderer's own work units (pixels visited). Measured on the corpus (14 November 2026, M1 Mac mini): full paintings take 12 to 19 million units at the median and 67 million at most (a 274 KB painting); dashboard and game screens take 2 to 4 million. Rendering runs at about 0.7 million units per millisecond, so the cap covers every measured picture with half again in hand and bounds a full rebuild at about 140 ms on that machine. A drawing's work is metered independent of position and clipping, so it is a fixed number per definition. A reused drawing counts each time it is drawn, and macrograph calls count expanded |
 
 Hidden drawings cost storage but no rendering work at a commit. A hidden drawing the receiver's animation state shows is counted when it is shown (see Animation state).
 
@@ -523,7 +523,7 @@ Animation added these (18 November 2026), in `crates/regis/tests/animation.rs`, 
 - [x] Clip rectangle kept, colour remap left out. Confirmed 14 November 2026.
 - [x] Cap values: starting figures set in Lifetime and memory, to be confirmed by measurement.
 - [x] Transport, input messages and server behaviour are out of scope: this document covers the language and the renderer only. A failed commit changes nothing and is reported to the caller with its code. Decided 15 November 2026.
-- [x] Rendering work budget: 100,000,000 work units per full rebuild, from corpus measurements (see Lifetime and memory).
+- [x] Rendering work budget: 135,000,000 work units per full rebuild, from corpus measurements on the 800 by 480 screen scaled by its pixels (see Lifetime and memory).
 - [x] Grammar checked against the renderer's lexer: letters are case-insensitive, spaces and control characters are ignored, a semicolon resynchronises outside strings, and `D(E)` is found by the v1 lexer, which also keeps it out of `L` hexadecimal data.
 - [x] Grammar fixed; no longer a draft.
 
