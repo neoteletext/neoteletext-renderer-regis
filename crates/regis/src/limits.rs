@@ -89,8 +89,14 @@ pub const MAX_WAIT_TICKS: i32 = 32_767;
 /// are scaled to NeoTeletext's screen of [`SCREEN_PIXELS`](crate::SCREEN_PIXELS)
 /// (518,400) by the ratio of pixels, 27/20, so that each keeps its measured
 /// meaning a pixel: a whole-screen fill costs that much more (DEC-7789,
-/// DEC-7792 item 11). Each is to be measured again on oldvga at 960 by 540
-/// (TODO-7793 step 3); until then the figures are the derivation alone.
+/// DEC-7792 item 11). Each was measured again on oldvga at 960 by 540 on
+/// 6 December 2026 (TODO-7793 step 3), as its own comment says: the
+/// pictures of `tests/data` and the 1,299 of the ReGIS gallery
+/// (`~/devel/regisexperiment/corpus`, `kept.txt`), converted by
+/// [`widen`](crate::widen), counted in instructions by `perf stat -e
+/// instructions:u` (which the machine's load does not change) under a
+/// load of about 8 on its 4 cores, then timed in a release build, the
+/// median of 5 runs, once its load had fallen to 0.5.
 /// `value` × 518,400 / 384,000, rounded up.
 /// Used only on constants: the asserts below check its figures.
 const fn per_screen_pixels(value: u64) -> u64 {
@@ -103,6 +109,16 @@ const fn per_screen_pixels(value: u64) -> u64 {
 /// for, made linear in its bytes. Measured 4 December 2026 on the 800 by
 /// 480 screen against the ten pictures of `tests/data`: they spent 6 to 772
 /// units a byte, the dearer only from the saved allowance ([`WORK_CAP`]).
+/// Measured again 6 December 2026 at 960 by 540: the nine pictures of
+/// `tests/data` converted, and `musicplayer-101.regis` as it is (it holds a
+/// numbered drawing), spent 8.3 to 2,985 units a byte; the 1,294 gallery
+/// pictures converted spent 217 at the median, 755 at the 90th percentile
+/// and 5,511 at most, 415 of them more than 346 and so partly from the saved
+/// allowance; none was stopped, and the most any spent of its whole
+/// allowance (this a byte plus [`WORK_CAP`]) was 91.5 %
+/// (`generated/nested_squares_aa`). The same pictures unconverted on the
+/// 800 by 480 renderer (256 a byte, 16,000,000 saved): six stopped, the
+/// five the converter refuses and `glass-meridian/19_the_new_track`.
 pub const WORK_PER_BYTE: u64 = per_screen_pixels(256);
 /// Work units that can be saved up; also the allowance at start: 16,000,000
 /// on the VT340's screen, 21,600,000 on NeoTeletext's (DEC-7792 item 11).
@@ -113,6 +129,19 @@ pub const WORK_PER_BYTE: u64 = per_screen_pixels(256);
 /// was at most about 160 ms of drawing at once (216 ms at the rescaled
 /// figure, if a unit costs the same). The heaviest of them, `galaxy.regis`,
 /// spent 3,331,849 units, a fifth of it, and none reached it.
+/// Measured again 6 December 2026 at 960 by 540: converted, `galaxy.regis`
+/// spends 3,926,803 units, under a fifth of this; 119 of the 1,294 gallery
+/// pictures converted spend more than this, from the allowance their bytes
+/// earn, the most 80,600,353 (`codex-art-optimised/083_a_violet_pressure`).
+/// A stream of more than 5,000,000 units costs 38 instructions a unit at
+/// the median and 441 at most, reading and drawing together (348 pictures).
+/// Timed: drawing as a stream cost 0.69 to 7.5 nanoseconds a unit over
+/// `tests/data` converted (0.63 to 8.3 unconverted on 800 by 480), and 0.73
+/// to 3.5 over the gallery's eight heaviest, so this is at most about
+/// 163 ms of drawing at once. The heaviest gallery picture took 219 ms
+/// converted (183 ms on 800 by 480). Streams of 8 to 13 MB of short
+/// commands cost 34 to 46 nanoseconds a unit, 42 a byte, their cost
+/// following their bytes rather than their units.
 pub const WORK_CAP: u64 = per_screen_pixels(16_000_000);
 const _: () = assert!(WORK_PER_BYTE == 346 && WORK_CAP == 21_600_000);
 
@@ -150,7 +179,10 @@ pub const DAMAGE_LOOKAHEAD_STEPS: usize = 64;
 /// and `galaxy.regis` as numbered drawings costs 0.68 to 1.7 nanoseconds a
 /// unit, so a second's budget was 136 to 340 milliseconds, 14 to 34 % of
 /// one of its cores. It is the one bound on animation's repainting
-/// (REQ-6368, REQ-6380).
+/// (REQ-6368, REQ-6380). Measured again 6 December 2026 on oldvga at
+/// 960 by 540 (at [`MAX_REBUILD_WORK`]): 0.49 to 1.69 nanoseconds a unit,
+/// so a second's budget is 132 to 456 milliseconds, 13 to 46 % of one
+/// core, the dearest only for pictures as dear a unit as `galaxy.regis`.
 pub const REPAINT_WORK_PER_SECOND: u64 = 2 * MAX_REBUILD_WORK;
 /// The most repaint allowance a receiver holds for one picture: one
 /// second's worth, so a picture left alone can be repainted at once
@@ -364,6 +396,21 @@ const _: () = assert!(MAX_DRAWING_DEPTH * NESTING_LEVEL_STACK_BYTES <= NESTING_S
 /// REQ-7743 item 2: measured against the corpus (above); on oldvga a whole
 /// repaint cost 0.68 to 1.7 nanoseconds a unit (4 December 2026, 800 by
 /// 480), so 100 million was a repaint of 68 to 170 milliseconds there.
+/// Measured again 6 December 2026 on oldvga at 960 by 540, each picture's
+/// stream made one numbered drawing's contents (`D(B1)`, the stream,
+/// `D(E)D(C)`) and repainted whole: `surface3d.regis` 10,050,202 units,
+/// `lorenz.regis` 9,229,248 and `galaxy.regis` 5,279,945; of the 1,299
+/// gallery pictures 1,283 commit, 3,496,992 units at the median and
+/// 131,135,909 at most (`gnuplotting/042_interpolation_of_heat_maps_heat_map_interpolation3-01`),
+/// 7 of them over the old 100 million; 10 are refused at the commit for
+/// this cap and 6 for [`MAX_DRAWING_CONTENT_BYTES`] (streams of 5 to 13 MB
+/// drawn as one drawing, which no channel sends). A repaint of more than
+/// 20,000,000 units costs 23 instructions a unit at the median and 46 at
+/// most (206 pictures). Timed: a whole repaint cost 0.73 (`lorenz`) to
+/// 1.69 (`galaxy`) nanoseconds a unit, against 0.68 to 1.64 on 800 by 480,
+/// and 0.49 to 0.56 for the gallery's four dearest repaints (62 to 73 ms
+/// for 119 to 131 million units), so this cap is a repaint of 66 to
+/// 228 milliseconds.
 pub const MAX_REBUILD_WORK: u64 = per_screen_pixels(100_000_000);
 const _: () = assert!(MAX_REBUILD_WORK == 135_000_000);
 /// Work units each byte of a numbered drawing's contents costs each time
