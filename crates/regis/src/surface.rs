@@ -37,3 +37,22 @@ pub const VT340_SCREEN_HEIGHT: u32 = 480;
 /// Not a bound: the unit of the earlier measurements.
 pub const VT340_SCREEN_PIXELS: u64 = VT340_SCREEN_WIDTH as u64 * VT340_SCREEN_HEIGHT as u64;
 const _: () = assert!(SCREEN_WIDTH >= VT340_SCREEN_WIDTH && SCREEN_HEIGHT >= VT340_SCREEN_HEIGHT);
+
+/// The width of a text cell on NeoTeletext's ReGIS text grid in pixels:
+/// twice the manual's 8-pixel unit-cell step, as a VT340 cell's width is a
+/// multiple of 8 (DEC-6818; DEC-7789 item 5; DEC-7792 item 9).
+/// REQ-7743 item 4: NeoTeletext's own grid (DEC-7792 item 9).
+pub const TEXT_CELL_WIDTH: u32 = 16;
+/// The height of a text cell on the ReGIS text grid in pixels, the Noto
+/// teletext cell's 20 lines (DEC-7792 item 9).
+/// REQ-7743 item 4, as [`TEXT_CELL_WIDTH`].
+pub const TEXT_CELL_HEIGHT: u32 = 20;
+/// The columns of the ReGIS text grid: 960 / 16 = 60 (DEC-7789 item 5).
+/// REQ-7743 item 4, derived from the screen.
+pub const TEXT_COLUMNS: u32 = SCREEN_WIDTH / TEXT_CELL_WIDTH;
+/// The rows of the ReGIS text grid, 0 to 26: 540 / 20 = 27 (DEC-7792 item 9).
+/// REQ-7743 item 4, derived from the screen.
+pub const TEXT_ROWS: u32 = SCREEN_HEIGHT / TEXT_CELL_HEIGHT;
+// The grid divides the screen exactly, with no part-cell at the edges.
+const _: () = assert!(TEXT_COLUMNS * TEXT_CELL_WIDTH == SCREEN_WIDTH && TEXT_ROWS * TEXT_CELL_HEIGHT == SCREEN_HEIGHT);
+const _: () = assert!(TEXT_COLUMNS == 60 && TEXT_ROWS == 27);
