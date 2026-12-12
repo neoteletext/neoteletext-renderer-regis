@@ -218,7 +218,7 @@ assert_eq!(picture.canvas().pixel(305, 205), Some(3));</code></pre>
 41 00 00 00 00 18 3C 66 66 66 7E 66 66 66 66 66 00 00 00 00 00
 [strike 10]
 41 00 18 3C 66 7E 66 66 66 00 00</code></pre>
-<p>Each glyph line is the character's code and then one byte for each row, top first, all in two-digit hexadecimal; the left pixel is the high bit. The ten-row strike is the stored cell the manual describes. The twenty-row strike is used when the text cell's height is a multiple of twenty, because a VT340 draws size-1 text from twenty distinct rows.</p>
+<p>Each glyph line is the character's code and then one byte for each row, top first, all in two-digit hexadecimal; the left pixel is the high bit. The ten-row strike is the stored cell the manual describes. The twenty-row strike is used when the text cell's height is a multiple of twenty, because a VT340 draws size-1 text from twenty distinct rows. A code one strike lacks is drawn from the other, stretched or shrunk to the cell: the built-in font has ten-row shapes for 0x20 to 0x7E only, as the VT340's ROM does, so 0xA0 to 0xFF are always drawn from their twenty-row shapes.</p>
 
 <h2 id="safety">Safety</h2>
 <p>ReGIS arrives from a network, so the library treats it as hostile:</p>

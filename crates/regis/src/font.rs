@@ -103,6 +103,8 @@ impl Font {
 
     /// The glyph for a character at a cell of `unit_height` pixels: the tall
     /// strike when the height is a whole number of its rows, else the short.
+    /// A code one strike lacks comes from the other: the built-in font's
+    /// right half, 0xA0 to 0xFF, has only twenty-row shapes (TODO-7990).
     pub(crate) fn glyph(&self, code: u8, unit_height: i32) -> Option<Glyph> {
         let fits_tall = usize::try_from(unit_height).is_ok_and(|height| height.checked_rem(TALL_HEIGHT) == Some(0));
         let tall = self.tall.as_ref().and_then(|strike| strike.glyph(code));

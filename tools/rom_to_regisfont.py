@@ -13,8 +13,14 @@ and scales them to the size asked for.
   0xA0-0xFF  ReGIS has no shapes of its own for these: the terminal draws
              the 10-pixel text shape, less its first and last columns.
              The text cell for a code starts at scan line 20 * (code / 16).
-  ten rows   The ROM follows the tall ReGIS shapes with ten-row ones. For
-             0xA0-0xFF each pair of rows is merged.
+  ten rows   The ROM follows the tall ReGIS shapes with ten-row ones, for
+             0x20-0x7E only. 0xA0-0xFF get no ten-row shapes, so the
+             renderer stretches or shrinks their twenty-row shapes to the
+             cell (TODO-7990). No capture shows what a VT340 draws there,
+             and every ten-row shape made from the text shapes lost
+             something: merging each pair of rows filled the bowls and
+             fused the accents to their letters, and keeping one row of
+             each pair dropped one-row strokes such as the bar of an e.
 
 Usage: python3 -I rom_to_regisfont.py vt340e49.bin > vt340.regisfont
 """
@@ -43,7 +49,6 @@ LATIN_RIGHT_HALF = range(0xA0, 0x100)
 NO_BREAK_SPACE = 0xA0
 
 assert (REGIS_SHORT_FIRST_LINE + (REGIS_CODES_IN_TABLE // CELLS_ACROSS - 1) * TALL_ROWS + SHORT_ROWS) * BYTES_PER_LINE <= ROM_BYTES
-assert TALL_ROWS == 2 * SHORT_ROWS
 
 
 def word(rom, line, column):
@@ -89,9 +94,6 @@ def main():
     print(f"\n[strike {SHORT_ROWS}]")
     for code in ASCII:
         print(line(code, regis_rows(rom, REGIS_SHORT_FIRST_LINE, code, SHORT_ROWS)))
-    for code in LATIN_RIGHT_HALF:
-        rows = text_rows(rom, code)
-        print(line(code, [rows[2 * row] | rows[2 * row + 1] for row in range(SHORT_ROWS)]))
 
 
 if __name__ == "__main__":

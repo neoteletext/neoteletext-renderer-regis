@@ -162,3 +162,71 @@ fn spacing_is_measured_in_the_streams_coordinates() {
     let drawn = draw("S(A[0,0][1598,958])P[0,0]T[100,0]'A'R(P)");
     assert_eq!(drawn.replies(), ["[100,0]\r"]);
 }
+
+/// The rows of every glyph in the shipped font's twenty-row strike, by code.
+fn twenty_row_shapes() -> std::collections::BTreeMap<u8, Vec<u8>> {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fonts/vt340.regisfont");
+    let text = std::fs::read_to_string(path).unwrap();
+    let strike = text.split("[strike ").find(|strike| strike.starts_with("20]")).unwrap();
+    let byte = |field: &str| u8::from_str_radix(field, 16).unwrap();
+    strike
+        .lines()
+        .skip(1)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let mut fields = line.split(' ');
+            (byte(fields.next().unwrap()), fields.map(byte).collect())
+        })
+        .collect()
+}
+
+#[test]
+fn size_two_draws_the_right_half_from_the_twenty_row_shapes_with_their_holes() {
+    // TODO-7990: the ROM has no ten-row ReGIS shapes for 0xA0 to 0xFF, and
+    // merging the text shapes' row pairs filled every bowl and fused every
+    // accent to its letter. Size 2's unit cell is 16 by 30 (manual table
+    // 7-3), so each code must be the twenty-row shape stretched over it.
+    const UNIT_WIDTH: u32 = 16;
+    const UNIT_HEIGHT: u32 = 30;
+    const SPACING: u32 = 18;
+    // The stored shapes' size: eight pixels across, bit 7 the left one.
+    const STORED_WIDTH: u32 = 8;
+    const TALL_ROWS: u32 = 20;
+    const RIGHT_HALF_FIRST: u8 = 0xA0;
+    const ACROSS: u32 = 16;
+    let shapes = twenty_row_shapes();
+    let codes = RIGHT_HALF_FIRST..=u8::MAX;
+    let place = |code: u8| {
+        let index = u32::from(code - RIGHT_HALF_FIRST);
+        (index % ACROSS * SPACING, index / ACROSS * UNIT_HEIGHT)
+    };
+    let mut commands = b"T(S2)".to_vec();
+    for code in codes.clone() {
+        let (x, y) = place(code);
+        commands.extend_from_slice(format!("P[{x},{y}]T'").as_bytes());
+        commands.extend_from_slice(&[code, b'\'']);
+    }
+    let drawn = common::draw_bytes(&commands);
+    let mut drawn_shapes = std::collections::BTreeMap::new();
+    for code in codes {
+        let rows = &shapes[&code];
+        let expected: Vec<String> = (0..UNIT_HEIGHT)
+            .map(|v| {
+                let row = rows[usize::try_from(v * TALL_ROWS / UNIT_HEIGHT).unwrap()];
+                (0..UNIT_WIDTH)
+                    .map(|u| if row >> (STORED_WIDTH - 1 - u * STORED_WIDTH / UNIT_WIDTH) & 1 == 1 { '#' } else { '.' })
+                    .collect()
+            })
+            .collect();
+        let (x, y) = place(code);
+        let actual = picture(&drawn, x, y, UNIT_WIDTH, UNIT_HEIGHT);
+        assert_eq!(actual, expected, "code {code:#04X} at size 2");
+        drawn_shapes.insert(code, actual);
+    }
+    // The symptom as seen: e grave, e acute, e circumflex and e diaeresis
+    // all drew alike.
+    let accented_e = [0xE8, 0xE9, 0xEA, 0xEB].map(|code| &drawn_shapes[&code]);
+    for (first, shape) in accented_e.iter().enumerate() {
+        assert!(accented_e[first + 1..].iter().all(|other| other != shape), "two accented e's drew alike");
+    }
+}

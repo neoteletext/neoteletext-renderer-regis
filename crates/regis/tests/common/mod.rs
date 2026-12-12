@@ -57,9 +57,15 @@ impl Drawn {
 
 /// Draws bare ReGIS commands on a fresh screen.
 pub fn draw(commands: &str) -> Drawn {
+    draw_bytes(commands.as_bytes())
+}
+
+/// Draws bare ReGIS commands that hold bytes a `str` cannot, such as the
+/// right half of ISO/IEC 8859-1, on a fresh screen.
+pub fn draw_bytes(commands: &[u8]) -> Drawn {
     let mut terminal = terminal();
     let mut screen = Screen::new();
-    let mut events = terminal.feed_regis(&mut screen, commands.as_bytes());
+    let mut events = terminal.feed_regis(&mut screen, commands);
     events.extend(terminal.finish(&mut screen));
     Drawn { screen, terminal, events }
 }
