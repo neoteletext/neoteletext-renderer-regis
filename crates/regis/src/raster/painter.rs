@@ -7,6 +7,7 @@
 use super::Ink;
 use super::line::walk;
 use crate::convert::{to_u32, to_u64};
+use crate::font::Stretch;
 use crate::geometry::Point;
 use crate::surface::Canvas;
 use crate::work::Work;
@@ -168,9 +169,9 @@ impl<'a> Painter<'a> {
     /// same for the whole run, so the run is written as one.
     pub(crate) fn fill_run(&mut self, from: i32, to: i32, y: i32) {
         if let Some(tile) = self.controls.shade.and_then(|shade| shade.tile) {
-            for x in from..=to {
-                self.area(x, y, Some(tile));
-            }
+            let ink = self.ink;
+            let mut columns = TileColumns::new(tile, y);
+            self.canvas.update_run_each(from, to, y, |x, old| ink.apply(old, columns.bit(x)));
             return;
         }
         let on = self.controls.pattern_bit(to_u32(y));
@@ -207,14 +208,61 @@ impl<'a> Painter<'a> {
 
 /// Whether the shading character has a pixel at a screen position.
 fn tile_bit(tile: Tile, x: i32, y: i32) -> bool {
-    const SIDE: i32 = 8;
     if tile.width <= 0 || tile.height <= 0 {
         return false;
     }
-    let column = x.rem_euclid(tile.width) * SIDE / tile.width;
-    let row = y.rem_euclid(tile.height) * SIDE / tile.height;
-    let bits = usize::try_from(row).ok().and_then(|row| tile.rows.get(row)).copied().unwrap_or(0);
-    (0..SIDE).contains(&column) && (bits >> (SIDE - 1 - column)) & 1 == 1
+    let column = x.rem_euclid(tile.width) * TILE_SIDE / tile.width;
+    (0..TILE_SIDE).contains(&column) && (tile_row(tile, y) >> (TILE_SIDE - 1 - column)) & 1 == 1
+}
+
+/// The pixels of a side of a shading character's stored shape, which is
+/// stretched over the character cell.
+const TILE_SIDE: i32 = 8;
+
+/// The stored row of a shading character that pixel row `y` shows; the
+/// tile has a height.
+fn tile_row(tile: Tile, y: i32) -> u8 {
+    let row = y.rem_euclid(tile.height) * TILE_SIDE / tile.height;
+    usize::try_from(row).ok().and_then(|row| tile.rows.get(row)).copied().unwrap_or(0)
+}
+
+/// The bits of a shading character along one pixel row, from the left, as
+/// [`tile_bit`] gives them: the row found once, and each pixel's column
+/// stepped from the last rather than found by two divisions, which made a
+/// tiled fill eight times a plain one's time on oldvga (TODO-8205).
+struct TileColumns {
+    bits: u8,
+    width: i32,
+    /// The column the next pixel is expected at, and where in the tile's
+    /// width it lies; a pixel anywhere else starts the stepping afresh.
+    next: Option<i32>,
+    phase: i32,
+    columns: Stretch,
+}
+
+impl TileColumns {
+    fn new(tile: Tile, y: i32) -> Self {
+        let bits = if tile.width <= 0 || tile.height <= 0 { 0 } else { tile_row(tile, y) };
+        Self { bits, width: tile.width, next: None, phase: 0, columns: Stretch::new(TILE_SIDE, tile.width) }
+    }
+
+    fn bit(&mut self, x: i32) -> bool {
+        if self.width <= 0 {
+            return false;
+        }
+        if self.next != Some(x) {
+            self.phase = x.rem_euclid(self.width);
+            self.columns = Stretch::starting_at(TILE_SIDE, self.width, self.phase);
+        }
+        let column = self.columns.step();
+        self.phase += 1;
+        if self.phase == self.width {
+            self.phase = 0;
+            self.columns = Stretch::new(TILE_SIDE, self.width);
+        }
+        self.next = x.checked_add(1);
+        (0..TILE_SIDE).contains(&column) && (self.bits >> (TILE_SIDE - 1 - column)) & 1 == 1
+    }
 }
 
 #[cfg(test)]
@@ -240,6 +288,27 @@ mod tests {
         let drawn = (0..points).map(|x| canvas.get(x, 0) == Some(controls.foreground)).collect();
         let divided = (0..points).map(|x| controls.pattern_bit(start.wrapping_add(x.unsigned_abs()))).collect();
         (drawn, divided)
+    }
+
+    #[test]
+    fn stepping_along_a_tiles_row_gives_the_bits_dividing_gives() {
+        use super::{Tile, TileColumns, tile_bit};
+        let rows = [0b1000_0001, 0b0110_0110, 0b1111_0000, 0b0000_1111, 0b1010_1010, 0b0101_0101, 0b1100_0011, 0];
+        for width in [-3, 0, 1, 3, 5, 7, 8, 9, 16, 21, 160] {
+            for height in [-1, 0, 1, 7, 8, 20] {
+                let tile = Tile { rows, width, height };
+                for y in [-17, 0, 3, 250] {
+                    // A run, then a run that skips a pixel, as clipping may.
+                    for start in [-400, -1, 0, 5, 333] {
+                        let mut columns = TileColumns::new(tile, y);
+                        let xs: Vec<i32> = (start..start + 200).chain(start + 201..start + 260).collect();
+                        let stepped: Vec<bool> = xs.iter().map(|x| columns.bit(*x)).collect();
+                        let divided: Vec<bool> = xs.iter().map(|x| tile_bit(tile, *x, y)).collect();
+                        assert_eq!(stepped, divided, "tile {width} by {height}, row {y}, from {start}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

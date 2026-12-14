@@ -143,6 +143,16 @@ impl Stretch {
         Self { count, out_of, at: 0, carried: 0 }
     }
 
+    /// The stretch moved on to `position`, from 0 up to `out_of`: one
+    /// division, where stepping there would take `position` steps.
+    pub(crate) const fn starting_at(count: i32, out_of: i32, position: i32) -> Self {
+        if out_of <= 0 {
+            return Self::new(count, out_of);
+        }
+        let scaled = position * count;
+        Self { count, out_of, at: scaled / out_of, carried: scaled % out_of }
+    }
+
     /// The stored row of this position; then moves to the next position.
     pub(crate) fn step(&mut self) -> i32 {
         let shown = self.at;

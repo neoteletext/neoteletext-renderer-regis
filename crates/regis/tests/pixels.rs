@@ -123,16 +123,32 @@ fn areas() -> String {
     .concat()
 }
 
+/// Areas filled with a shading character at several sizes, a loaded
+/// character among them, in each writing style, partly off the screen.
+fn tiled_fills() -> String {
+    [
+        "T(S1)W(I4,S'X')F(V[10,10][400,30][300,250][20,200])W(S0)",
+        "T(S2)W(R,I5,S'M')F(P[450,20]V[+400,+40][-100,+220][-300,-60])W(S0,V)",
+        "T(S3)W(C,S'#')P[600,300]F(C[+120])W(S0,V)",
+        "T(S1)W(I7,N1,S'/')F(V[-50,350][300,330][250,600][-20,560])W(S0,N0)",
+        "W(E,S'O')F(P[120,60]V[+200,0][0,+90][-200,0])W(S0,V)",
+        "L(A1)\"c\"88,44,88,44,88,44,88,44,88,44;T(A1,S1)W(I8,S\"c\")F(V[350,380][700,420][650,530][380,520])W(S0)T(A0)",
+        "T(S[13,27])W(I11,S'Z')F(V[700,250][950,260][940,330][710,345])W(S0)",
+    ]
+    .concat()
+}
+
 /// A picture's name, its commands, and the hash of its pixels.
 type Case = (&'static str, fn() -> String, u64);
 
-const CASES: [Case; 6] = [
+const CASES: [Case; 7] = [
     ("text sizes", text_sizes, 0x0853_BF93_BC3B_4F09),
     ("text settings", text_settings, 0x6E14_86A5_2D7D_EACE),
     ("curves", curves, 0x2CF2_4C6E_8D18_BBE5),
     ("arcs", arcs, 0xBC71_4D62_5322_A845),
     ("patterned lines", patterned_lines, 0x5EC3_980C_683D_09ED),
     ("areas", areas, 0xC9DC_F603_D879_432E),
+    ("tiled fills", tiled_fills, 0x3645_577B_2EA1_9E97),
 ];
 
 #[test]

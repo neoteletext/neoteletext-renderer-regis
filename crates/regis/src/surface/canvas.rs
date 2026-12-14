@@ -356,6 +356,51 @@ impl Canvas {
     }
 
     /// Changes the pixels of one row from `from` to `to`, both included,
+    /// as [`update`](Self::update) would one by one, `change` given each
+    /// pixel's column, in the coordinates drawing uses, and its value, from
+    /// the left: the window is applied to the run once, not to each pixel.
+    pub(crate) fn update_run_each(
+        &mut self,
+        from: i32,
+        to: i32,
+        y: i32,
+        mut change: impl FnMut(i32, u8) -> Option<u8>,
+    ) {
+        if from > to {
+            return;
+        }
+        self.reach(from, y);
+        self.reach(to, y);
+        let window = self.window;
+        let y = y.saturating_add(window.dy);
+        if y < window.top.max(0) || y > window.bottom.min(Self::height_i32().saturating_sub(1)) {
+            return;
+        }
+        let left = from.saturating_add(window.dx).max(window.left).max(0);
+        let right = to.saturating_add(window.dx).min(window.right).min(Self::width_i32().saturating_sub(1));
+        let (Some(start), Some(end)) = (Self::index(left, y), Self::index(right, y)) else { return };
+        let mut x = left.saturating_sub(window.dx);
+        for index in start..=end {
+            let Some(pixel) = self.pixels.get_mut(index) else { return };
+            if let Some(value) = change(x, *pixel) {
+                *pixel = value & PLANE_MASK;
+                self.changed = true;
+                if window.pick != 0 {
+                    // The record is made when the first detectable drawing
+                    // writes a pixel (`docs/regis-v2.md`, "Picking").
+                    if self.pick.is_empty() {
+                        self.pick = vec![0; Self::area()];
+                    }
+                    if let Some(target) = self.pick.get_mut(index) {
+                        *target = window.pick;
+                    }
+                }
+            }
+            x = x.saturating_add(1);
+        }
+    }
+
+    /// Changes the pixels of one row from `from` to `to`, both included,
     /// through `change`, as [`update`](Self::update) would one by one: the
     /// window is applied to the run once, not to each pixel, which is what
     /// makes a filled area cost its pixels and no more.
