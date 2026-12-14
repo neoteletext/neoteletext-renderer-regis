@@ -25,9 +25,42 @@ const PIXELS_PER_PIECE: i32 = 6;
 /// span still bends. Outside REQ-7743, as [`PIXELS_PER_PIECE`].
 const MIN_PIECES: i32 = 4;
 
+/// The most pieces a span may have for [`coordinate`] to work in 64 bits.
+/// With coordinates within 2^17 of the origin (see the module's note) and
+/// at most 2^10 pieces, the largest term, the square's (a coefficient
+/// below 12 × 2^17 times step² × pieces, at most 2^30), stays below 2^51,
+/// and the sum of the four below 2^53: far inside `i64`. A span of more
+/// pieces is over 6,000 pixels long and takes the 128-bit form.
+const MOST_PIECES_IN_64_BITS: i64 = 1 << 10;
+/// The coordinates the 64-bit form takes, as the bound above assumes.
+const MOST_COORDINATE_IN_64_BITS: i32 = 1 << 17;
+
 /// One coordinate of the spline through `b` and `c` (with neighbours `a`
-/// and `d`) at parameter `step / pieces`.
+/// and `d`) at parameter `step / pieces`. The same number in 64 bits
+/// where it fits as in 128 bits elsewhere: 128-bit division is a call to
+/// the compiler's routine, several times dearer than the rest of a piece,
+/// and a curve's work units (`CURVE_PIECE_COST`) assume a piece is cheap.
 fn coordinate(a: i32, b: i32, c: i32, d: i32, step: i64, pieces: i64) -> i32 {
+    let small = |value: i32| (-MOST_COORDINATE_IN_64_BITS..=MOST_COORDINATE_IN_64_BITS).contains(&value);
+    if (1..=MOST_PIECES_IN_64_BITS).contains(&pieces)
+        && (0..=pieces).contains(&step)
+        && [a, b, c, d].into_iter().all(small)
+    {
+        let (a, b, c, d) = (i64::from(a), i64::from(b), i64::from(c), i64::from(d));
+        let linear = (c - a) * step * pieces * pieces;
+        let square = (2 * a - 5 * b + 4 * c - d) * step * step * pieces;
+        let cube = (3 * b - a - 3 * c + d) * step * step * step;
+        let doubled = 2 * b * pieces * pieces * pieces + linear + square + cube;
+        let denominator = 2 * pieces * pieces * pieces;
+        let half = denominator / 2;
+        let rounded = if doubled >= 0 { (doubled + half) / denominator } else { -((-doubled + half) / denominator) };
+        return narrow(rounded);
+    }
+    wide_coordinate(a, b, c, d, step, pieces)
+}
+
+/// [`coordinate`] in 128 bits, for spans of any length.
+fn wide_coordinate(a: i32, b: i32, c: i32, d: i32, step: i64, pieces: i64) -> i32 {
     let (a, b, c, d) = (i128::from(a), i128::from(b), i128::from(c), i128::from(d));
     let (step, pieces) = (i128::from(step), i128::from(pieces));
     // 2·q(t) = 2b + (c − a)t + (2a − 5b + 4c − d)t² + (3b − a − 3c + d)t³
@@ -86,6 +119,24 @@ mod tests {
             let (from, to) = (pair[0], pair[1]);
             let reach = (to.x - from.x).abs().max((to.y - from.y).abs());
             assert!(reach <= super::PIXELS_PER_PIECE + 1, "{from:?} to {to:?}");
+        }
+    }
+
+    #[test]
+    fn the_64_bit_form_gives_the_128_bit_forms_points() {
+        let limit = super::MOST_COORDINATE_IN_64_BITS;
+        let corners = [-limit, -limit / 3, -7, 0, 5, 1000, limit / 2, limit];
+        for pieces in [1, 2, 3, 4, 7, 64, 333, super::MOST_PIECES_IN_64_BITS] {
+            for step in (0..=pieces).step_by(usize::try_from(pieces / 5).unwrap().max(1)).chain([pieces]) {
+                for (index, a) in corners.into_iter().enumerate() {
+                    let (b, c, d) = (corners[(index + 3) % 8], corners[(index + 5) % 8], corners[(index + 6) % 8]);
+                    assert_eq!(
+                        super::coordinate(a, b, c, d, step, pieces),
+                        super::wide_coordinate(a, b, c, d, step, pieces),
+                        "{a} {b} {c} {d} at {step} of {pieces}"
+                    );
+                }
+            }
         }
     }
 
