@@ -6,7 +6,7 @@
 
 use super::TextControls;
 use crate::convert::to_u64;
-use crate::font::Glyph;
+use crate::font::{Glyph, Stretch};
 use crate::geometry::{Point, direction};
 use crate::raster::Painter;
 
@@ -35,10 +35,20 @@ pub(crate) fn draw_character(painter: &mut Painter<'_>, glyph: &Glyph, origin: P
     }
     let along = direction(controls.character_direction);
     let down = direction(controls.character_direction + 6);
+    // The stored shape's row and column for each pixel of the unit cell,
+    // stepped rather than divided for at every pixel: a character at size
+    // 16 is 2,560 by 3,200 pixels.
+    let (stored_width, stored_height) = glyph.stored_size();
+    let mut shown_rows = Stretch::new(stored_height, unit_height);
     for v in 0..rows {
         let lean = (unit_height - 1 - v).max(0) * controls.slant / SLANT_RISE;
+        // Below the unit cell the display cell is blank.
+        let in_unit = v < unit_height;
+        let bits = if in_unit { glyph.stored_row(shown_rows.step()) } else { 0 };
+        let mut shown_columns = Stretch::new(stored_width, unit_width);
         for u in 0..columns {
-            let on = glyph.lit(u, v, unit_width, unit_height);
+            let column = shown_columns.step();
+            let on = in_unit && u < unit_width && glyph.stored_bit(bits, column);
             if on || blanks {
                 let across = u - lean;
                 let at = Point::new(origin.x + across * along.0 + v * down.0, origin.y + across * along.1 + v * down.1);
