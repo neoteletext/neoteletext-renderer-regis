@@ -6,11 +6,11 @@ use crate::addressing::Addressing;
 use crate::convert::{to_u8, to_u32};
 use crate::geometry::Point;
 use crate::lexer::{Extent, Token};
-use crate::limits::MAX_WAIT_TICKS;
+use crate::limits::{ERASE_COST, MAX_WAIT_TICKS, SCROLL_PIXEL_COST};
 use crate::palette::COLOURS;
 use crate::surface::Screen;
 
-/// The pixels of a page: the work an erase or a scroll costs.
+/// The pixels of a page, each of which a scroll moves.
 const PAGE_AREA: u64 = crate::SCREEN_WIDTH as u64 * crate::SCREEN_HEIGHT as u64;
 
 impl Machine {
@@ -86,7 +86,7 @@ impl Machine {
     fn erase(&mut self, screen: &mut Screen) {
         // Clearing the page is paid for like any drawing; an erase that
         // cannot be afforded is not done.
-        if self.work.spend(PAGE_AREA)
+        if self.work.spend(ERASE_COST)
             && let Some(canvas) = screen.page_mut(self.page)
         {
             canvas.clear(self.pen.background);
@@ -120,7 +120,7 @@ impl Machine {
     pub(super) fn scroll(&mut self, screen: &mut Screen, dx: i32, dy: i32) {
         // Moving every pixel of the page is paid for like any drawing.
         if (dx, dy) != (0, 0)
-            && self.work.spend(PAGE_AREA)
+            && self.work.spend(PAGE_AREA * SCROLL_PIXEL_COST)
             && let Some(canvas) = screen.page_mut(self.page)
         {
             canvas.scroll(dx, dy, self.pen.background);

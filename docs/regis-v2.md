@@ -95,7 +95,7 @@ Every numbered drawing has the same fourteen attributes. The hover look and the 
 | Layer | Which of the four layers a top-level drawing is drawn in, 0 to 3; a child is in its top-level ancestor's layer | 1 |
 | Alternative look | Another drawing to draw in its place while the receiver forces the alternative look | None |
 | Frame list | 1 to 256 drawings, of which the one numbered by the frame in force is drawn in its place | None |
-| Paint rate | How fast the receiver paints it, in hundreds of work units a second; 0 paints it at once | None: the receiver's default paint rate if it has one, else at once |
+| Paint rate | How fast the receiver paints it, in hundreds of pixels of line a second; 0 paints it at once | None: the receiver's default paint rate if it has one, else at once |
 | Label | What a screen reader speaks for it: one short line of plain text, never drawn | None |
 
 - A child moves, hides and clips with its parent.
@@ -160,9 +160,9 @@ The renderer makes the picture each time its caller asks for one: the base, then
 
 A commit of a dozen bytes, or a movement of the viewer's pointer, can cause a repaint that costs up to the cap on one repaint, so repaint work cannot be bounded by the bytes received. It is bounded by time. Added on 16 November 2026.
 
-- **The rule:** a receiver spends at most 270,000,000 work units a second repainting one picture, and holds at most 270,000,000 in hand (200,000,000 on the 800 by 480 screen, scaled by its pixels, 27/20, with the screen of 960 by 540, DEC-7792 item 11). A repaint may start while anything is in hand, is paid for in full, and what it overdraws is earned back before the next.
+- **The rule:** a receiver spends at most 300,000,000 work units a second repainting one picture, about 30 % of one of oldvga's cores, and holds at most 300,000,000 in hand (TODO-8205). A repaint may start while anything is in hand, is paid for in full, and what it overdraws is earned back before the next.
 - **Held back, never dropped:** while nothing is in hand the receiver keeps showing the picture it has. However many commits and changes of viewer state arrive meanwhile, it makes one repaint when the budget allows, of the latest scene. Bytes are still read as they arrive and commits still succeed or fail in order; only the picture is late.
-- **The bound:** over any `t` seconds, one picture's repaints cost at most 270,000,000 + `t` × 270,000,000 + 135,000,000 work units.
+- **The bound:** over any `t` seconds, one picture's repaints cost at most 300,000,000 + `t` × 300,000,000 + 150,000,000 work units.
 - **Who keeps it:** the receiver, since the renderer has no clock. The renderer supplies the meter (`RepaintBudget`), which is told how much time has passed.
 - Both figures are starting values, to be confirmed by measurement on real pages.
 
@@ -247,19 +247,19 @@ The receiver can set, for any committed numbered drawing, an animation state (`T
 
 The attribute `T<rate>` makes the receiver paint a drawing gradually, as a v1 picture appears while its bytes arrive (the owner's request of 16 November 2026; DEC-6382, accepted on 18 November 2026).
 
-- **The rate:** 0 paints the drawing at once. A rate from 1 to 32,767 paints what is drawn for the drawing itself (its own contents, or the source, look or frame drawn in its place, with that drawing's children) at `rate` × 100 work units a second: `T1` is a pen moving 100 pixels a second, `T50` 5,000.
-- **What a work unit is here:** a pixel a line or curve visits, the area of a fill or of a character cell, 4 for each degree of an arc, 4 for each straight piece of an interpolated curve (one piece for each 6 pixels of a span, at least 4), and 64 for each byte a macrograph call expands to. The 64 units a repaint pays for each byte of the contents themselves are not charged to the rate, so that a line's speed does not depend on how many digits its coordinates were written with.
+- **The rate:** 0 paints the drawing at once. A rate from 1 to 32,767 paints what is drawn for the drawing itself (its own contents, or the source, look or frame drawn in its place, with that drawing's children) at `rate` × 1,200 work units a second: `T1` is a pen moving 100 pixels a second, 100 points of line at 12 units a point, `T50` 5,000 pixels. Every other kind of drawing paints at the speed its own weight gives beside a line's.
+- **What a work unit is here:** about a nanosecond of drawing on the reference machine, oldvga (Intel Core i3-4130), each kind of drawing weighted by its measured time (TODO-8205): 12 a point of a line or curve, 8 a pixel shaded to a line (17 with a shading character), 15 a degree of an arc and 21 a chord, 56 a straight piece of an interpolated curve (one piece for each 6 pixels of a span, at least 4), 250 a character and 4 a pixel of its cell (8 when its blank pixels are written too), 400 a fill and 1 a pixel of its box (3 with a shading character), 2 a corner on each of its rows, 27 a crossing of an edge with a row and 2 a pixel of its outline, 16,500 an erase, 3 a pixel scrolled, and 23 for each byte a macrograph call expands to; `limits.rs` gives each weight's measurement. The 27 units a repaint pays for each byte of the contents themselves, and the 544 for each drawing painted, are not charged to the rate, so that a line's speed does not depend on how many digits its coordinates were written with.
 - **In order, and whole things whole:** the contents are painted from their start up to the first thing the work earned so far cannot pay for. A line appears pixel by pixel; a filled area or a character appears at once when all of its cost has been earned.
 - **When painting starts:** at the commit in which the drawing is new, its contents are defined again, its rate changes, or it becomes visible (itself or a drawing above it); and when the receiver's animation state shows it. A commit that only moves, re-parents, clips or reorders it does not start it again, and a drawing that has finished stays whole.
 - **Children wait.** A child of a drawing still being painted does not appear until the parent has finished; then each child starts, at its own rate, or at once if it has none. When a drawing's painting starts, that of the drawings below it starts with it. Drawings with no common ancestor paint at the same time.
 - **Unset is not `T0`** (DEC-7031 item 2; REQ-7025; 21 November 2026). A drawing the stream has given no `T` has no rate of its own: it is told apart from one given `T0`, which says "at once" and means it. A drawing deleted and made again is unset again. No operation of the stream unsets a rate once given; `Terminal::committed_drawing` gives the rate as committed, none for unset.
 - **The default paint rate** is the receiver's, set from the page's own data and never by a byte of the stream (`Terminal::set_default_paint_rate`; 0, as at first, for none; a value above 32,767 is taken as 32,767). A drawing's rate in force is its own `T`, or the default when it is unset; every rule of this section reads the rate in force. So a page sets one speed for all its drawings, `T0` still paints one at once, and any other `T` keeps its own speed. Changing the default starts the painting of every unset drawing, and of the drawings below each, as a commit that changed their rate would; setting the default it already has starts nothing. A receiver that wants the default to hold from a picture's first commit sets it before feeding the picture. With no default, a stream paints exactly as it did before there was one. The base picture is not a numbered drawing and has no paint rate; it is paced by a replay (below).
 - **A drawing drawn in another's place** is paid for at the rate in force of the drawing that placed it; its own rate is not used there, nor the default in its place.
-- **The receiver supplies the time**, in ticks of a sixtieth of a second (`Terminal::advance_ticks`). After `n` ticks a drawing has earned `n` × rate × 100 ÷ 60 work units, rounded down, counted from the total of its ticks so that nothing is lost to rounding. Ticks left over when a drawing finishes go to its children. The call says whether anything shown is still being painted.
+- **The receiver supplies the time**, in ticks of a sixtieth of a second (`Terminal::advance_ticks`). After `n` ticks a drawing has earned `n` × rate × 1,200 ÷ 60 work units, rounded down, counted from the total of its ticks so that nothing is lost to rounding. Ticks left over when a drawing finishes go to its children. The call says whether anything shown is still being painted.
 - **What does not change:** the finished picture is exactly the picture painted at once. The pick record follows the pixels painted so far, so a part not yet drawn cannot be clicked. The commit's checks are unchanged, since a part-painted drawing never costs more than a whole one. A stream that sets no `T`, shown by a receiver with no default rate, paints exactly as before.
 - **Each step is a damage repaint** of the drawing's rectangle. A part-painted drawing's contents are metered whole at each repaint, wherever the damage lies, so that the part painted is the same part; once finished it is repainted as any drawing is.
 
-Example: `D(S7(T50))` paints drawing 7 at 5,000 work units a second. With a default rate of 20, `D(S1(X10),S2(T0),S3(T4),C)` paints drawing 1 at 2,000 work units a second, drawing 2 at once and drawing 3 at 400.
+Example: `D(S7(T50))` paints drawing 7 at 60,000 work units a second, 5,000 pixels of line. With a default rate of 20, `D(S1(X10),S2(T0),S3(T4),C)` paints drawing 1 at 24,000 work units a second, drawing 2 at once and drawing 3 at 4,800.
 
 ### The painted report
 
@@ -295,7 +295,7 @@ Animation is bounded by the repaint budget (`REPAINT_WORK_PER_SECOND`, REQ-6368)
 | --- | --- |
 | `LAYERS` | 4 |
 | `MAX_FRAME_ENTRIES` | 256 entries in a frame list: as many as the one-byte frame number names; the list is held at its length against the records cap |
-| `PAINT_RATE_UNIT` | 100 work units a second for each unit of `T` |
+| `PAINT_RATE_UNIT` | 1,200 work units a second for each unit of `T`: 100 points of line |
 
 The renderer enforces the first two; the third is the paint rate's unit. Animation state is held for any committed drawing and charged as memory (`ANIMATED_ENTRY_BYTES`, counted in `MAX_HELD_BYTES`).
 
@@ -465,7 +465,7 @@ Starting values, to be confirmed by measurement. They are derived from the platf
 | Stored contents | 4 MB | About 25 times the largest measured painting |
 | Staged operations | 8 MB | Sending a whole scene at once is one commit holding: the contents plus up to about 3.4 MB of wrappers and attributes (65,535 drawings at roughly 50 bytes each) |
 | Chain depth | 1,000 | Parent, source, look and frame links counted together: the nesting reached while drawing. Set by the stack each level takes, 496 bytes measured, within half of a 1 MiB stack (`MAX_DRAWING_DEPTH`) |
-| Rendering work | 135,000,000 work units per full rebuild (100,000,000 on the 800 by 480 screen, scaled by 27/20, DEC-7792 item 11), counting 64 for each byte of contents replayed and 64 for each drawing painted beside the pixels visited | Bytes are a poor measure: a few bytes can fill a large circle or draw size-16 text, so the cap is in the renderer's own work units (pixels visited). Measured on the corpus (14 November 2026, M1 Mac mini): full paintings take 12 to 19 million units at the median and 67 million at most (a 274 KB painting); dashboard and game screens take 2 to 4 million. Rendering runs at about 0.7 million units per millisecond, so the cap covers every measured picture with half again in hand and bounds a full rebuild at about 140 ms on that machine. A drawing's work is metered independent of position and clipping, so it is a fixed number per definition. A reused drawing counts each time it is drawn, and macrograph calls count expanded |
+| Rendering work | 150,000,000 work units per full rebuild, about 150 ms on oldvga (TODO-8205), counting 27 for each byte of contents replayed and 544 for each drawing painted beside the drawing's own work | Bytes are a poor measure: a few bytes can fill a large circle or draw size-16 text, so the cap is in the renderer's own work units (pixels visited). Measured on the corpus (14 November 2026, M1 Mac mini): full paintings take 12 to 19 million units at the median and 67 million at most (a 274 KB painting); dashboard and game screens take 2 to 4 million. Rendering runs at about 0.7 million units per millisecond, so the cap covers every measured picture with half again in hand and bounds a full rebuild at about 140 ms on that machine. A drawing's work is metered independent of position and clipping, so it is a fixed number per definition. A reused drawing counts each time it is drawn, and macrograph calls count expanded |
 
 Hidden drawings cost storage but no rendering work at a commit. A hidden drawing the receiver's animation state shows is counted when it is shown (see Animation state).
 
@@ -523,7 +523,7 @@ Animation added these (18 November 2026), in `crates/regis/tests/animation.rs`, 
 - [x] Clip rectangle kept, colour remap left out. Confirmed 14 November 2026.
 - [x] Cap values: starting figures set in Lifetime and memory, to be confirmed by measurement.
 - [x] Transport, input messages and server behaviour are out of scope: this document covers the language and the renderer only. A failed commit changes nothing and is reported to the caller with its code. Decided 15 November 2026.
-- [x] Rendering work budget: 135,000,000 work units per full rebuild, from corpus measurements on the 800 by 480 screen scaled by its pixels (see Lifetime and memory).
+- [x] Rendering work budget: 150,000,000 work units per full rebuild, from the time a work unit was measured to take on oldvga and the gallery's dearest repaint (TODO-8205; see Lifetime and memory).
 - [x] Grammar checked against the renderer's lexer: letters are case-insensitive, spaces and control characters are ignored, a semicolon resynchronises outside strings, and `D(E)` is found by the v1 lexer, which also keeps it out of `L` hexadecimal data.
 - [x] Grammar fixed; no longer a draft.
 
@@ -536,7 +536,7 @@ All decisions are made. Every figure marked as a starting value is confirmed or 
 The renderer was built on 15 November 2026 (`crates/regis/src/scene/`, `machine/numbered.rs`). Where it departs from the text above as first written, the text has been changed to say what was built. The departures:
 
 1. **Rebuild on demand.** The proposal rebuilt at every commit. The renderer rebuilds when its caller asks (`Terminal::compose`), so that commits faster than frames are merged.
-2. **Two costs added to rendering work**: 64 units a byte of contents replayed and 64 a drawing painted. The proposal counted pixels visited only.
+2. **Two costs added to rendering work**: units for each byte of contents replayed and for each drawing painted (27 and 544 since TODO-8205 measured them in time). The proposal counted pixels visited only.
 3. **A drawing pays for shaded and filled areas whole.** The proposal said a drawing's work is independent of position and clipping; v1 pays only for the part on the page, so inside a drawing the whole area is paid for.
 4. **Nesting is counted as painting nests.** A drawing nests its source and its children; the cap of 1,000 and the search for rings follow those links. A drawing whose parent names it as a source is not a ring, because painting it ends: the ring is a drawing that reaches itself by being painted.
 5. **`D` inside a polygon fill is not recognised**, as no command but `V`, `C`, `P` and `W` is; nor is `D(E)` inside any parenthesis when a definition is being received.
@@ -550,7 +550,7 @@ The renderer was built on 15 November 2026 (`crates/regis/src/scene/`, `machine/
 11. **Repaint budget, added 16 November 2026** (DEC-6366, REQ-6368): the proposal bounded one repaint and not how often one is bought.
 
 12. **Animation, added 18 November 2026** (DEC-6524, DEC-6382; REQ-6530; neoteletext-common `docs/animation.md`): the attributes `G`, `N`, `F` and `T`, the receiver's animation state, the four layers with the background raster, bounding rectangles, and the paint rate on ticks. The proposal carried over "no client-side animation", which the owner withdrew. Where what was built reads the specification one way among several, or adds to it:
-    1. **The paint rate does not charge the bytes of the contents.** DEC-6382 says `rate` × 100 work units a second and that `T1` is a pen moving 100 pixels a second. A repaint's work units include 64 for each byte of contents replayed, which would make a short line of ten bytes take six seconds at `T1`; so the rate pays for everything but those.
+    1. **The paint rate does not charge the bytes of the contents.** DEC-6382 says `rate` × 100 work units a second and that `T1` is a pen moving 100 pixels a second; since a point of line was weighted at 12 units (TODO-8205) the unit of the rate is 1,200, which keeps the pen. A repaint's work units include 27 for each byte of contents replayed, which would make a short line of ten bytes take more than two seconds at `T1`; so the rate pays for everything but those.
     2. **"Given a rate" is a rate that changes.** A commit that sets the rate a drawing already has does not start its painting again; to play it again, define its contents again or hide and show it.
     3. **When a drawing's painting starts, that of the drawings below it starts too**, since they wait for it and then start "in their turn".
     4. **A drawing drawn in another's place uses its frame list and not its looks or its paint rate.** The specification says a frame is drawn "as a source is" and that looks belong to the drawing under the pointer; the rate follows the drawing that placed it.

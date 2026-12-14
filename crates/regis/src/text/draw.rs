@@ -8,6 +8,7 @@ use super::TextControls;
 use crate::convert::to_u64;
 use crate::font::{Glyph, Stretch};
 use crate::geometry::{Point, direction};
+use crate::limits::{BLANK_WRITING_CELL_PIXEL_COST, CELL_PIXEL_COST, CHARACTER_COST};
 use crate::raster::Painter;
 
 /// The slant is in pixels sideways per this many pixels of height.
@@ -30,7 +31,9 @@ pub(crate) fn draw_character(painter: &mut Painter<'_>, glyph: &Glyph, origin: P
     } else {
         (display_width.min(unit_width), display_height.min(unit_height))
     };
-    if !painter.spend(to_u64(columns) * to_u64(rows)) {
+    let pixel_cost = if blanks { BLANK_WRITING_CELL_PIXEL_COST } else { CELL_PIXEL_COST };
+    let cell = to_u64(columns).saturating_mul(to_u64(rows));
+    if !painter.spend(cell.saturating_mul(pixel_cost).saturating_add(CHARACTER_COST)) {
         return false;
     }
     let along = direction(controls.character_direction);

@@ -140,8 +140,12 @@ fn frames_and_looks_may_not_form_a_ring_in_any_mixture() {
 
 #[test]
 fn chains_of_frames_count_toward_the_nesting_cap() {
+    // Only the first of the chain is shown: were each shown, the chain from
+    // each would be painted, a million visits, past MAX_REBUILD_WORK.
     let chain = |length: u16| {
-        let links: Vec<String> = (1..length).map(|number| format!("S{number}(F({}))", number + 1)).collect();
+        let hidden = |number: u16| if number == 1 { "" } else { ",V0" };
+        let links: Vec<String> =
+            (1..length).map(|number| format!("S{number}(F({}){})", number + 1, hidden(number))).collect();
         format!("D({},S{length}(X1),C)", links.join(","))
     };
     common::on_deep_stack(move || {
@@ -154,12 +158,13 @@ fn chains_of_frames_count_toward_the_nesting_cap() {
 
 #[test]
 fn a_commit_counts_the_dearest_frame_and_look_of_each_drawing() {
-    // A fill of the VT340's 800 by 480 costs about 768,000 units, two a
-    // pixel; 300 uses of it pass MAX_REBUILD_WORK (135,000,000) only if
-    // the frame is counted.
+    // A fill of the VT340's 800 by 480 costs about 414,000 units, a unit a
+    // pixel and its rows' edge tests and crossings (limits, "The work
+    // weights"); 400 uses of it pass MAX_REBUILD_WORK (135,000,000) only
+    // if the frame is counted.
     let fill = "F(V[0,0][799,0][799,479][0,479])";
     let users = |attribute: &str| {
-        let sets: Vec<String> = (10..310).map(|number| format!("S{number}({attribute})")).collect();
+        let sets: Vec<String> = (10..410).map(|number| format!("S{number}({attribute})")).collect();
         format!("D(B1){fill}D(E)D(S1(V0),{},C)", sets.join(","))
     };
     for attribute in ["F(2,1)", "N1"] {
@@ -584,7 +589,8 @@ fn moving_a_drawing_over_a_background_drawing_replays_none_of_the_background() {
     let (mut terminal, screen, _) = fed(&build(0));
     let mut picture = Picture::new();
     terminal.compose(&screen, &mut picture);
-    assert!(picture.work() > 380_000, "the first picture paints the background: {}", picture.work());
+    let whole = picture.work();
+    assert!(whole > 380_000, "the first picture paints the background: {whole}");
     let mut costs = Vec::new();
     for x in [110, 300, 640] {
         assert!(terminal.set_animation(2, AnimationState { position: Some((x, 50)), ..NONE }));
@@ -597,10 +603,11 @@ fn moving_a_drawing_over_a_background_drawing_replays_none_of_the_background() {
         );
         assert_eq!(picture.pick(column + 5, 55).drawing, 2);
     }
-    // Two visits and the square's own contents, 64 a byte and its fill:
-    // a hundredth of what the background's part of the damage would cost.
+    // Two visits and the square's own contents, its bytes and its fill:
+    // under a hundredth of what the background's part of the damage would
+    // cost.
     for cost in &costs {
-        assert!(*cost < 4000, "{cost}");
+        assert!(*cost * 100 < whole, "{cost} against {whole}");
     }
     // With the same drawing in layer 1 the background's part is replayed.
     let (mut scene_layer, screen, _) = fed(&build(1));
@@ -885,7 +892,9 @@ fn a_filled_area_appears_whole_once_its_cost_is_earned() {
             break;
         }
     }
-    assert!(filled_at.is_some_and(|tick| tick > 40), "a fill of 400 pixels costs at least 40 ticks: {filled_at:?}");
+    // The fill costs 1,800 units (400 pixels, 80 edge tests, 40 crossings
+    // and an outline of 80 pixels), 15 ticks at T6's 120 a tick.
+    assert!(filled_at.is_some_and(|tick| tick >= 25), "a fill of 400 pixels costs at least 15 ticks: {filled_at:?}");
 }
 
 #[test]

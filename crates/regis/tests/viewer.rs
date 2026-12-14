@@ -142,8 +142,11 @@ fn looks_that_lead_back_to_their_drawing_fail_the_commit_and_change_nothing() {
 #[test]
 fn a_chain_of_looks_is_bounded_like_a_chain_of_sources() {
     // Each drawing's hover look is the next: as deep as the cap is allowed.
+    // Only the first is shown: were each shown, the chain from each would
+    // be counted, a million visits, past MAX_REBUILD_WORK.
     let chain = |length: u16| -> String {
-        let links = (1..length).map(|n| format!("D(S{n}(H{}))", n + 1)).collect::<Vec<_>>().concat();
+        let hidden = |n: u16| if n == 1 { "" } else { ",V0" };
+        let links = (1..length).map(|n| format!("D(S{n}(H{}{}))", n + 1, hidden(n))).collect::<Vec<_>>().concat();
         format!("D(B{length}){}D(E){links}D(C)", square(3))
     };
     common::on_deep_stack(move || {

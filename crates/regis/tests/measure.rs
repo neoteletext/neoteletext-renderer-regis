@@ -30,18 +30,18 @@ const START: (i16, i16) = (100, 200);
 const MOVING: u16 = 40;
 
 /// The most work units one move by animation state may cost; the
-/// measured cost, 8,965 on average and 10,996 at most, is printed. A
-/// move pays for a visit to each of the scene's 32 drawings, at 64 work
-/// units each, which is how the scene is laid out to find what changed;
-/// for the moving drawing's contents replayed in the damage, 64 a byte
-/// and its fill; and for the same of each scene-layer square that
-/// reaches into the damage, of which the moving drawing's path crosses
-/// one or two at a time. The damage is the rectangle that holds the
-/// drawing before and after, 24 by 20 pixels. The budget is above the
-/// most measured and a hundredth of the whole rebuild's 1,178,384: the
-/// background drawing and the 28 squares away from the damage are not
-/// replayed.
-const MOVE_WORK_BUDGET: u64 = 12_000;
+/// measured cost, 23,989 on average and 26,590 at most since the work
+/// weights were measured in time (TODO-8205), is printed. A move pays for
+/// a visit to each of the scene's 32 drawings, at 544 work units each,
+/// which is how the scene is laid out to find what changed; for the moving
+/// drawing's contents replayed in the damage, 27 a byte, and its fill; and
+/// for the same of each scene-layer square that reaches into the damage,
+/// of which the moving drawing's path crosses one or two at a time. The
+/// damage is the rectangle that holds the drawing before and after, 24 by
+/// 20 pixels. The budget is above the most measured and a
+/// fortieth of the whole rebuild's 1,114,586: the background drawing and
+/// the 28 squares away from the damage are not replayed, only visited.
+const MOVE_WORK_BUDGET: u64 = 27_000;
 
 /// A scene with something to lose: a background drawing (`G0`) that
 /// fills the VT340's 800 by 480 of the screen and rules 40 lines across it, 30 squares in the scene
@@ -167,9 +167,9 @@ fn moving_a_20_pixel_drawing_costs_its_own_pixels_and_not_the_scenes() {
     // The work is the same on every machine, so it is held exactly.
     assert!(after.most_work() <= MOVE_WORK_BUDGET, "a move cost {} work units", after.most_work());
     assert!(after.most_work() <= between.most_work(), "animation state costs more than a commit");
-    // The whole rebuild pays for the background and every drawing: a
-    // hundred times a move at the least.
-    assert!(before.mean_work() > after.most_work() * 100, "{} against {}", before.mean_work(), after.most_work());
+    // The whole rebuild pays for the background and every drawing: forty
+    // times a move at the least, a move's visits being most of its work.
+    assert!(before.mean_work() > after.most_work() * 40, "{} against {}", before.mean_work(), after.most_work());
     // Time depends on the machine and its load, so only the order is
     // held: a move is quicker than a whole rebuild.
     assert!(after.median_time() < before.median_time(), "{:?} against {:?}", after.median_time(), before.median_time());

@@ -21,8 +21,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Raise when what `regis-render` paints for a fixture changes on purpose.
-const FORMAT_VERSION: u32 = 2;
+/// Raise when what `regis-render` paints for a fixture changes on purpose:
+/// 3 since the work weights were measured in time (TODO-8205), which paints
+/// a filled area faster beside a line.
+const FORMAT_VERSION: u32 = 3;
 
 /// The first line of the golden file.
 fn heading() -> String {

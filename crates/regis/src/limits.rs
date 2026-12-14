@@ -84,66 +84,49 @@ pub const MAX_CELL_SIDE: i32 = 2560;
 /// delay you can use is 32,767 ticks".
 pub const MAX_WAIT_TICKS: i32 = 32_767;
 
-/// The work bounds below were measured on the VT340's screen of
-/// [`VT340_SCREEN_PIXELS`](crate::VT340_SCREEN_PIXELS) (384,000) pixels and
-/// are scaled to NeoTeletext's screen of [`SCREEN_PIXELS`](crate::SCREEN_PIXELS)
-/// (518,400) by the ratio of pixels, 27/20, so that each keeps its measured
-/// meaning a pixel: a whole-screen fill costs that much more (DEC-7789,
-/// DEC-7792 item 11). Each was measured again on oldvga at 960 by 540 on
-/// 6 December 2026 (TODO-7793 step 3), as its own comment says: the
-/// pictures of `tests/data` and the 1,299 of the ReGIS gallery
-/// (`~/devel/regisexperiment/corpus`, `kept.txt`), converted by
-/// [`widen`](crate::widen), counted in instructions by `perf stat -e
-/// instructions:u` (which the machine's load does not change) under a
-/// load of about 8 on its 4 cores, then timed in a release build, the
-/// median of 5 runs, once its load had fallen to 0.5.
-/// `value` × 518,400 / 384,000, rounded up.
-/// Used only on constants: the asserts below check its figures.
-const fn per_screen_pixels(value: u64) -> u64 {
-    value.saturating_mul(crate::SCREEN_PIXELS).div_ceil(crate::VT340_SCREEN_PIXELS)
-}
-
-/// Work units (pixels visited) granted for each input byte: 256 on the
-/// VT340's screen, 345.6 rounded up to 346 on NeoTeletext's (DEC-7792 item 11).
-/// REQ-7743 item 2: drawing work, the processor time a stream can ask
-/// for, made linear in its bytes. Measured 4 December 2026 on the 800 by
-/// 480 screen against the ten pictures of `tests/data`: they spent 6 to 772
-/// units a byte, the dearer only from the saved allowance ([`WORK_CAP`]).
-/// Measured again 6 December 2026 at 960 by 540: the nine pictures of
-/// `tests/data` converted, and `musicplayer-101.regis` as it is (it holds a
-/// numbered drawing), spent 8.3 to 2,985 units a byte; the 1,294 gallery
-/// pictures converted spent 217 at the median, 755 at the 90th percentile
-/// and 5,511 at most, 415 of them more than 346 and so partly from the saved
-/// allowance; none was stopped, and the most any spent of its whole
-/// allowance (this a byte plus [`WORK_CAP`]) was 91.5 %
-/// (`generated/nested_squares_aa`). The same pictures unconverted on the
-/// 800 by 480 renderer (256 a byte, 16,000,000 saved): six stopped, the
-/// five the converter refuses and `glass-meridian/19_the_new_track`.
-pub const WORK_PER_BYTE: u64 = per_screen_pixels(256);
-/// Work units that can be saved up; also the allowance at start: 16,000,000
-/// on the VT340's screen, 21,600,000 on NeoTeletext's (DEC-7792 item 11).
-/// REQ-7743 item 2. Measured 4 December 2026 on oldvga (the reference
-/// Intel Core i3-4130, `x86_64` Linux, a release build) on the 800 by 480
-/// screen: drawing as a stream is read cost 0.6 to 9.9 nanoseconds a unit,
-/// reading included, over the ten pictures of `tests/data`, so 16,000,000
-/// was at most about 160 ms of drawing at once (216 ms at the rescaled
-/// figure, if a unit costs the same). The heaviest of them, `galaxy.regis`,
-/// spent 3,331,849 units, a fifth of it, and none reached it.
-/// Measured again 6 December 2026 at 960 by 540: converted, `galaxy.regis`
-/// spends 3,926,803 units, under a fifth of this; 119 of the 1,294 gallery
-/// pictures converted spend more than this, from the allowance their bytes
-/// earn, the most 80,600,353 (`codex-art-optimised/083_a_violet_pressure`).
-/// A stream of more than 5,000,000 units costs 38 instructions a unit at
-/// the median and 441 at most, reading and drawing together (348 pictures).
-/// Timed: drawing as a stream cost 0.69 to 7.5 nanoseconds a unit over
-/// `tests/data` converted (0.63 to 8.3 unconverted on 800 by 480), and 0.73
-/// to 3.5 over the gallery's eight heaviest, so this is at most about
-/// 163 ms of drawing at once. The heaviest gallery picture took 219 ms
-/// converted (183 ms on 800 by 480). Streams of 8 to 13 MB of short
-/// commands cost 34 to 46 nanoseconds a unit, 42 a byte, their cost
-/// following their bytes rather than their units.
-pub const WORK_CAP: u64 = per_screen_pixels(16_000_000);
-const _: () = assert!(WORK_PER_BYTE == 346 && WORK_CAP == 21_600_000);
+/// # The work bounds
+///
+/// A work unit is about a nanosecond of oldvga's time whatever draws (the
+/// section "The work weights" below), so each bound is a time on the
+/// reference machine, and each is set by weighing that time against what
+/// real pictures need of it (DEC-8220: a bound so tight that applications
+/// meet it costs the platform their value; one so loose that a hostile
+/// page can stall the machine costs its safety). The real pictures,
+/// measured on 14 December 2026 in units, which do not depend on the
+/// machine: every page of the ReGIS demonstration channel (page 541,
+/// Orbital Defence, over its recorded game of 3,500 ticks, the others over
+/// 600 ticks with their recorded keys and network replies) and the music
+/// player's pages 101 to 107, each run by the browser's own decoder; the
+/// 1,299 pictures of the ReGIS gallery (`~/devel/regisexperiment/corpus`,
+/// `kept.txt`) converted by [`widen`](crate::widen), each as a stream and
+/// each as one numbered drawing repainted whole.
+///
+/// Work units granted for each input byte: about 346 nanoseconds of
+/// drawing beside the 31 its reading takes. REQ-7743 item 2: drawing work,
+/// the processor time a stream can ask for, made linear in its bytes. Kept
+/// at the value it had when a unit was a pixel (256 on the VT340's screen,
+/// scaled by NeoTeletext's pixels, 27/20, DEC-7792 item 11), which in time
+/// is a tenth or less of what it allowed then. The real pages spent
+/// 173 units a byte at the median and 1,806 at most, the dearer from the
+/// saved allowance ([`WORK_CAP`]); the gallery 212 at the median and
+/// 9,487 at most. Lowering it would stop no hostile stream sooner, since
+/// [`WORK_CAP`] bounds a burst, but would make the pictures that draw much
+/// from few bytes draw from the saved allowance.
+pub const WORK_PER_BYTE: u64 = 346;
+/// Work units that can be saved up; also the allowance at start: about 50
+/// ms of drawing at once on oldvga. REQ-7743 item 2. A stream of any one
+/// kind of drawing, each made to ask for more than it pays for, took 0.32
+/// to 1.07 nanoseconds a unit there (`tests/security.rs`), so at most
+/// about 54 ms; when a unit was a pixel the 21,600,000 held then was 324
+/// ms of lines. The most any real page needed saved, at 346 a byte, was
+/// 27,776,550 units (regisdemo page 824, 55.6 %); the most any gallery
+/// picture needed was 39,466,664 (`generated/chevrons_ae`, 78.9 %), a
+/// generated stress picture, and of the gallery's collections of pictures
+/// 30,302,004 (`dune/11_the_fremen_in_the_rocks`, 60.6 %). At the weights measured in
+/// time and the old 21,600,000, 76 gallery pictures would have stopped,
+/// 54 of them from those collections, and of the real pages 811 and 824;
+/// at this, none does.
+pub const WORK_CAP: u64 = 50_000_000;
 
 /// The steps of painting (one drawing's contents replayed at one place) a
 /// picture keeps so that the next repaint can be partial; a scene of more
@@ -170,19 +153,12 @@ pub const DAMAGE_LOOKAHEAD_STEPS: usize = 64;
 /// The work units of repainting numbered drawings a receiver may spend on
 /// one picture each second ([`RepaintBudget`](crate::RepaintBudget)):
 /// twice [`MAX_REBUILD_WORK`], so a picture at the cap of one repaint is
-/// repainted twice a second, about 28 % of one Apple M1 processor at the
-/// 140 milliseconds such a repaint was measured to take on the 800 by 480
-/// screen (it follows [`MAX_REBUILD_WORK`]'s rescaling by 27/20).
+/// repainted twice a second, about 30 % of one of oldvga's cores.
 /// REQ-7743 item 2: the processor share of repainting numbered drawings.
-/// Measured 4 December 2026 on oldvga (Intel Core i3-4130, `x86_64` Linux,
-/// release build, 800 by 480): a whole repaint of `surface3d.regis`, `lorenz.regis`
-/// and `galaxy.regis` as numbered drawings costs 0.68 to 1.7 nanoseconds a
-/// unit, so a second's budget was 136 to 340 milliseconds, 14 to 34 % of
-/// one of its cores. It is the one bound on animation's repainting
-/// (REQ-6368, REQ-6380). Measured again 6 December 2026 on oldvga at
-/// 960 by 540 (at [`MAX_REBUILD_WORK`]): 0.49 to 1.69 nanoseconds a unit,
-/// so a second's budget is 132 to 456 milliseconds, 13 to 46 % of one
-/// core, the dearest only for pictures as dear a unit as `galaxy.regis`.
+/// It is the one bound on animation's repainting (REQ-6368, REQ-6380).
+/// The dearest real page over any 60 repaints in a row, about a second of
+/// play, was page 541 at 97,026,270 units, 32.3 % of this; the music
+/// player's pages 1.4 % at most.
 pub const REPAINT_WORK_PER_SECOND: u64 = 2 * MAX_REBUILD_WORK;
 /// The most repaint allowance a receiver holds for one picture: one
 /// second's worth, so a picture left alone can be repainted at once
@@ -390,39 +366,30 @@ const NESTING_STACK_BYTES: usize = 512 * 1024;
 const NESTING_LEVEL_STACK_BYTES: usize = 496;
 const _: () = assert!(MAX_DRAWING_DEPTH * NESTING_LEVEL_STACK_BYTES <= NESTING_STACK_BYTES);
 /// Work units one repaint of every visible numbered drawing may cost:
-/// 100 million on the VT340's screen, 135 million on NeoTeletext's (DEC-7792
-/// item 11). The corpus's largest painting took 67 million on the 800 by
-/// 480 screen (14 November 2026).
-/// REQ-7743 item 2: measured against the corpus (above); on oldvga a whole
-/// repaint cost 0.68 to 1.7 nanoseconds a unit (4 December 2026, 800 by
-/// 480), so 100 million was a repaint of 68 to 170 milliseconds there.
-/// Measured again 6 December 2026 on oldvga at 960 by 540, each picture's
-/// stream made one numbered drawing's contents (`D(B1)`, the stream,
-/// `D(E)D(C)`) and repainted whole: `surface3d.regis` 10,050,202 units,
-/// `lorenz.regis` 9,229,248 and `galaxy.regis` 5,279,945; of the 1,299
-/// gallery pictures 1,283 commit, 3,496,992 units at the median and
-/// 131,135,909 at most (`gnuplotting/042_interpolation_of_heat_maps_heat_map_interpolation3-01`),
-/// 7 of them over the old 100 million; 10 are refused at the commit for
-/// this cap and 6 for [`MAX_DRAWING_CONTENT_BYTES`] (streams of 5 to 13 MB
-/// drawn as one drawing, which no channel sends). A repaint of more than
-/// 20,000,000 units costs 23 instructions a unit at the median and 46 at
-/// most (206 pictures). Timed: a whole repaint cost 0.73 (`lorenz`) to
-/// 1.69 (`galaxy`) nanoseconds a unit, against 0.68 to 1.64 on 800 by 480,
-/// and 0.49 to 0.56 for the gallery's four dearest repaints (62 to 73 ms
-/// for 119 to 131 million units), so this cap is a repaint of 66 to
-/// 228 milliseconds.
-pub const MAX_REBUILD_WORK: u64 = per_screen_pixels(100_000_000);
-const _: () = assert!(MAX_REBUILD_WORK == 135_000_000);
+/// about 150 ms on oldvga. REQ-7743 item 2. Of the real pages, the dearest
+/// single repaint was 6,250,191 units (regisdemo page 323, 4.2 %). Of the
+/// gallery's pictures each made one numbered drawing, 1,293 commit and 6
+/// are refused for their size ([`MAX_DRAWING_CONTENT_BYTES`]), as before;
+/// the dearest repaints are the gnuplot plots of 3.3 to 3.8 MB, at most
+/// 136,424,628 units (`gnuplot-svg/image-02`, 90.9 %), timed at 153 ms,
+/// 1.12 nanoseconds a unit. That plot is the cost of the balance: it would
+/// be refused at the 135 million this was before, and a plot a tenth
+/// larger would be refused at this, though still within
+/// [`MAX_DRAWING_CONTENT_BYTES`]; no channel sends such a drawing. When a
+/// unit was a pixel the 135 million held a repaint of lines to about two
+/// seconds.
+pub const MAX_REBUILD_WORK: u64 = 150_000_000;
 /// Work units each byte of a numbered drawing's contents costs each time
-/// the drawing is painted: what a byte executed out of a macrograph costs.
-/// REQ-7743 item 2: replay work. A weight, not calibrated on its own: the
-/// oldvga timings of [`MAX_REBUILD_WORK`] are of repaints that pay it.
-pub const DRAWING_BYTE_COST: u64 = 64;
+/// the drawing is painted: reading it again. A weight measured as those of
+/// the section "The work weights" below are: a repaint of a drawing of
+/// 387,411 bytes of moves took 27.5 nanoseconds a byte (REQ-7743 item 2:
+/// replay work).
+pub const DRAWING_BYTE_COST: u64 = 27;
 /// Work units each numbered drawing costs each time it is painted, with or
 /// without contents, so that empty drawings reused many times over are
-/// paid for.
-/// REQ-7743 item 2, as [`DRAWING_BYTE_COST`].
-pub const DRAWING_VISIT_COST: u64 = 64;
+/// paid for: a repaint of 4,000 empty drawings took 544.5 nanoseconds a
+/// drawing (REQ-7743 item 2, as [`DRAWING_BYTE_COST`]).
+pub const DRAWING_VISIT_COST: u64 = 544;
 
 /// The layers of a picture, drawn in this order: 0 the background, 1 the
 /// scene, 2 the sprites, 3 the overlay (animation.md, ANIM-12). A
@@ -446,9 +413,15 @@ pub const MAX_FRAME_ENTRIES: usize = u8::MAX as usize + 1;
 pub const TICKS_PER_SECOND: u64 = 60;
 /// The work units a second that one unit of the paint rate attribute,
 /// `T`, paints: `T1` is a pen moving 100 pixels a second (DEC-6382 item
-/// 1; ANIM-15).
+/// 1; ANIM-15), so 100 points of a line. Since the weights were measured
+/// in time (TODO-8205), every other kind of drawing paints at the speed
+/// its time allows beside a line's: a filled area, whose pixel costs a
+/// twelfth of a line's point, paints 24 times as fast as when a pixel cost
+/// two units and a point one.
 /// Not a bound: the unit of the attribute (DEC-6382 item 1).
-pub const PAINT_RATE_UNIT: u64 = 100;
+pub const PAINT_RATE_UNIT: u64 = PEN_PIXELS_A_SECOND * POINT_COST;
+/// The pixels of a line `T1` paints in a second (DEC-6382 item 1).
+const PEN_PIXELS_A_SECOND: u64 = 100;
 /// The largest paint rate: a 16-bit signed value, as every attribute is
 /// (DEC-6382 item 1; ANIM-10).
 /// REQ-7743 item 4: one 16-bit signed attribute value (manual chapter 1).
@@ -534,12 +507,108 @@ const _: () = assert!(MAX_DRAWING_RECORD_BYTES == MAX_DRAWING_CONTENT_BYTES);
 /// not measured; the browser plays no ReGIS delay, so it binds only callers
 /// such as `regis-render`.
 pub const MAX_SAVED_WAIT_TICKS: u32 = 3600;
-/// Work units an arc pays for each degree it turns through.
-/// REQ-7743 item 2: a weight paid before the steps are taken
-/// (SOLVEDSECURITYISSUES 007); not calibrated on its own.
-pub const ARC_STEP_COST: u64 = 4;
+/// # The work weights
+///
+/// Everything drawing does is charged in work units, and one unit is about
+/// one nanosecond of oldvga's time (an Intel Core i3-4130, the reference
+/// machine of REQ-7743) whatever draws, so that each bound in units is a
+/// bound in time (TODO-8205, DEC-8220). Until 14 December 2026 a unit was a
+/// pixel visited: 0.45 nanoseconds in a fill and 15 in a line, so the same
+/// bound held lines to thirty times the time it held fills to.
+///
+/// Each weight is the time its item took on oldvga, measured on
+/// 14 December 2026 in a release build by `tests/work_calibration.rs`
+/// (`cargo test --release -p regis --test work_calibration -- --ignored
+/// --nocapture`): the fastest of nine runs of a picture of one kind of
+/// drawing, after a second and a half of warming the processor, less the
+/// time of reading its bytes (31 nanoseconds a byte, timed on a picture of
+/// moves alone) and of what else it was charged for, over the items it was
+/// charged for; the fastest of two runs of the whole measurement whose
+/// reading was undisturbed by another program. A weight is that time
+/// rounded to a whole nanosecond, or where one weight stands for several
+/// measured cases, the dearest of them unless it says otherwise.
+///
+/// Work units each point of a line, arc or curve costs: lines across the
+/// screen took 11.8 nanoseconds a pixel, vertical ones 11.4, patterned ones
+/// 12.7, and the long spans of curves 11.6.
+pub const POINT_COST: u64 = 12;
+/// Work units each pixel shaded from a line to its reference line costs,
+/// beside the line's own points: 7.6 nanoseconds a pixel.
+pub const SHADE_PIXEL_COST: u64 = 8;
+/// Work units each pixel shaded with a shading character costs, beside the
+/// line's own points: 16.7 nanoseconds a pixel, each pixel finding its
+/// bit of the character by divisions.
+pub const SHADE_TILE_PIXEL_COST: u64 = 17;
+/// Work units an arc pays for each degree it turns through, before the
+/// steps are taken (SOLVEDSECURITYISSUES 007): circles of radius 1 and 2,
+/// whose chords are a pixel or none, took 15.3 nanoseconds a degree.
+pub const ARC_STEP_COST: u64 = 15;
+/// Work units each chord of an arc costs beside its points: circles of
+/// radius 150 to 260, which have a chord for each degree, took 20.5 to 21.2
+/// nanoseconds a chord over their degrees and points.
+pub const ARC_CHORD_COST: u64 = 21;
 /// Work units an interpolated curve pays for each straight piece of a
-/// span, before drawing it: one evaluation of the cubic, as one degree is
-/// of an arc's rotation, so the two are paid alike. A span's pieces are set
-/// by its length alone, and this is what bounds them (REQ-7743 item 2).
-pub const CURVE_PIECE_COST: u64 = ARC_STEP_COST;
+/// span, before drawing it: an evaluation of the cubic and the piece's
+/// start. A span's pieces are set by its length alone, and this is what
+/// bounds them (REQ-7743 item 2). Spans of 2 pixels, four pieces each, took
+/// 55.9 to 56.2 nanoseconds a piece over their points.
+pub const CURVE_PIECE_COST: u64 = 56;
+/// Work units each pixel of a character cell costs when its blank pixels
+/// are not written (overlay and complement writing). With
+/// [`CHARACTER_COST`], each size measured is charged at least its time:
+/// 845 nanoseconds a character at size 1 (cell of 160 pixels, charged
+/// 890), 2,048 at size 2 (480, charged 2,170), 4,320 at size 3 (1,080,
+/// charged 4,570) and 15,867 at size 6 (4,320, charged 17,530).
+pub const CELL_PIXEL_COST: u64 = 4;
+/// Work units each pixel of a character cell costs when its blank pixels
+/// are written too (replace and erase writing), with [`CHARACTER_COST`]:
+/// 1,537 nanoseconds a character at size 1 (cell of 180 pixels, charged
+/// 1,690), 9,467 at size 3 (1,215, charged 9,970), 33,588 at size 6 (4,860,
+/// charged 39,130) and 108,875 at size 12 (19,440, charged 155,770). Seven
+/// would charge size 3 less than its time.
+pub const BLANK_WRITING_CELL_PIXEL_COST: u64 = 8;
+/// Work units each character costs beside its cell: finding its shape and
+/// placing it, the part of a size-1 character's time its cell does not
+/// account for (845 − 4 × 160 = 205 nanoseconds written over, 1,537 − 8 ×
+/// 180 = 97 replacing), rounded up to cover both with a margin.
+pub const CHARACTER_COST: u64 = 250;
+/// Work units each pixel of a filled polygon's bounding box costs, to mark
+/// and to write it: 0.91 nanoseconds a pixel for fills of four corners.
+pub const FILL_PIXEL_COST: u64 = 1;
+/// Work units each filled polygon costs beside its pixels, edges and
+/// crossings, for setting up its marks and its outline: 20,000 fills of 4
+/// by 2 pixels each took 395 to 404 nanoseconds more than reading them and
+/// what the other fill weights count.
+pub const FILL_COST: u64 = 400;
+/// Work units each pixel of a filled polygon's bounding box costs when it
+/// is written with a shading character, to mark it and to find its bit of
+/// the character and write it: such fills of four corners took 3.25
+/// nanoseconds a box pixel where plain ones took 0.88, so 1 + 3.25 − 0.88,
+/// rounded down, the 0.4 left over being under a tenth of the whole.
+pub const FILL_TILE_PIXEL_COST: u64 = 3;
+/// Work units each corner of a filled polygon costs on each pixel row of
+/// its box: the test of its edge against the row. Filled circles of radius
+/// 100 took 1.4 nanoseconds a test over their pixels and outlines, rounded
+/// up.
+pub const FILL_EDGE_TEST_COST: u64 = 2;
+/// Work units each crossing of a filled polygon's edge with a pixel row
+/// costs: placing it, sorting it among the row's and marking the run it
+/// starts or ends. Stars of 200 corners took 26.7 nanoseconds a crossing
+/// over their pixels, tests and outlines, and combs of 1,000 corners, whose
+/// every row crosses every tooth, 18.1.
+pub const FILL_CROSSING_COST: u64 = 27;
+/// Work units each pixel of a filled polygon's outline costs, wherever it
+/// lies, since an edge can be far longer than the page: triangles three
+/// pixels high reaching 30,000 pixels off the screen took 2.3 nanoseconds a
+/// pixel of outline.
+pub const FILL_OUTLINE_PIXEL_COST: u64 = 2;
+/// Work units an erase of the page costs: 16.5 microseconds a page.
+pub const ERASE_COST: u64 = 16_500;
+/// Work units each pixel of the page costs when it is scrolled: 3.1
+/// nanoseconds a pixel.
+pub const SCROLL_PIXEL_COST: u64 = 3;
+/// Work units each byte executed out of a macrograph costs, so that a short
+/// invocation cannot buy unbounded reading (SOLVEDSECURITYISSUES 008,
+/// 009): 22.6 nanoseconds a byte expanded, the call's own bytes read
+/// apart.
+pub const EXPANSION_COST: u64 = 23;

@@ -15,6 +15,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use regis::limits::DRAWING_VISIT_COST;
 use regis::{AnimationState, ForcedLook, Picture, Screen, Terminal};
 
 /// The key A, note 60: its drawing (RULE-92).
@@ -28,8 +29,9 @@ const FRAMES: usize = 400;
 /// costly of the two ways round (pressed and lit, released and dark): the
 /// pressed key's contents replayed in its rectangle, the part of the black
 /// key W that lies over it, the segment's, and a visit to each of the
-/// page's drawings. Measured, and the same on every machine.
-const KEY_AND_METER_WORK: u64 = 59_142;
+/// page's drawings. Measured, and the same on every machine: 71,874 since
+/// the work weights were measured in time (TODO-8205), 59,142 before.
+const KEY_AND_METER_WORK: u64 = 71_874;
 
 /// The most the key-and-meter frame may take in the median in an
 /// optimised build. RULE-65 gives the repaint 1 millisecond; on chunko
@@ -96,7 +98,14 @@ fn a_key_pressed_and_the_meter_lit_together_cost_their_own_rectangles() {
     let _ = measure("the key alone", true, 0);
     let both = measure("the key and the segment", true, 1);
     let _ = measure("the key and all eight segments", true, 8);
-    assert!(nothing.work.iter().all(|work| *work < KEY_AND_METER_WORK / 10), "an unchanged frame repainted something");
+    // An unchanged frame pays for its visits to the page's drawings and
+    // nothing more: a whole number of visits, well under a change's work.
+    let visits_alone = |work: &u64| work.is_multiple_of(DRAWING_VISIT_COST) && *work < KEY_AND_METER_WORK / 5;
+    assert!(
+        nothing.work.iter().all(visits_alone),
+        "an unchanged frame repainted something: {:?}",
+        nothing.work.first()
+    );
     assert_eq!(both.work.iter().max(), Some(&KEY_AND_METER_WORK));
     if !cfg!(debug_assertions) {
         assert!(both.median <= KEY_AND_METER_MEDIAN, "{:?} against {KEY_AND_METER_MEDIAN:?}", both.median);

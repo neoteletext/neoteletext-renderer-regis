@@ -141,11 +141,11 @@ fn what_the_conversion_cannot_reach_is_refused() {
 
 #[test]
 fn a_picture_the_renderer_stops_at_its_work_limit_is_refused() {
-    // Each erase costs the page's 518,400 units and earns four bytes'
-    // worth: the starting allowance pays for about forty.
+    // Each fill of the screen costs about half a million units and earns
+    // 33 bytes' worth: the starting allowance pays for about a hundred.
     let mut input: Vec<u8> = b"\x1bPp".to_vec();
-    for _ in 0..100 {
-        input.extend_from_slice(b"S(E)");
+    for _ in 0..400 {
+        input.extend_from_slice(b"F(V[0,0][799,0][799,479][0,479])");
     }
     input.extend_from_slice(b"\x1b\\");
     assert_eq!(widen(&input), Err(Refusal::WorkLimit));

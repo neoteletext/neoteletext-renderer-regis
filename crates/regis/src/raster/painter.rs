@@ -9,6 +9,7 @@ use super::line::walk;
 use crate::convert::{to_u32, to_u64};
 use crate::font::Stretch;
 use crate::geometry::Point;
+use crate::limits::{POINT_COST, SHADE_PIXEL_COST, SHADE_TILE_PIXEL_COST};
 use crate::surface::Canvas;
 use crate::work::Work;
 use crate::write::{PATTERN_BITS, Shade, Tile, WriteControls};
@@ -68,7 +69,7 @@ impl<'a> Painter<'a> {
     /// shading on, everything from the point to the reference line (manual
     /// chapter 3, "Shading Control"). False once the work allowance is spent.
     pub(crate) fn point(&mut self, at: Point) -> bool {
-        if !self.work.spend(1) {
+        if !self.work.spend(POINT_COST) {
             return false;
         }
         if let Some(shade) = self.controls.shade {
@@ -112,6 +113,7 @@ impl<'a> Painter<'a> {
 
     /// Shades from a point to the reference line, both included.
     fn shade_from(&mut self, at: Point, shade: Shade) -> bool {
+        let pixel_cost = if shade.tile.is_some() { SHADE_TILE_PIXEL_COST } else { SHADE_PIXEL_COST };
         let window = self.canvas.window();
         let (left, top, right, bottom) = window.local();
         let (fixed, moving, first, last, fixed_first, fixed_last) = if shade.vertical {
@@ -128,7 +130,7 @@ impl<'a> Painter<'a> {
             // A numbered drawing pays for the whole run, seen or not, so
             // its work does not depend on where it is placed. Coordinates
             // are within 2^17 of the origin, so the run fits `i32`.
-            if !self.work.spend(to_u64((moving - shade.at).abs() + 1)) {
+            if !self.work.spend(to_u64((moving - shade.at).abs() + 1).saturating_mul(pixel_cost)) {
                 return false;
             }
         }
@@ -140,7 +142,7 @@ impl<'a> Painter<'a> {
         if low > high {
             return true;
         }
-        if !window.whole_cost && !self.work.spend(to_u64(high - low + 1)) {
+        if !window.whole_cost && !self.work.spend(to_u64(high - low + 1).saturating_mul(pixel_cost)) {
             return false;
         }
         for position in low..=high {
@@ -183,6 +185,11 @@ impl<'a> Painter<'a> {
     pub(crate) fn cell_pixel(&mut self, at: Point, on: bool) {
         let ink = self.ink;
         self.canvas.update(at.x, at.y, |old| ink.apply(old, on));
+    }
+
+    /// Whether filled areas are written with a shading character.
+    pub(crate) fn tiled(&self) -> bool {
+        self.controls.shade.is_some_and(|shade| shade.tile.is_some())
     }
 
     /// Whether blank parts of a character cell change anything.

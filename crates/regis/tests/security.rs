@@ -2,6 +2,7 @@
 
 mod common;
 
+use std::fmt::Write as _;
 use std::time::Instant;
 
 use regis::{Event, Screen};
@@ -46,8 +47,8 @@ fn fills_after_the_allowance_is_spent_do_no_work() {
     let bytes = u64::try_from(stream.len()).unwrap();
     let allowance = regis::limits::WORK_CAP + bytes * regis::limits::WORK_PER_BYTE;
     let spent = terminal.base_work();
-    // One fill visits each pixel of the screen twice, to mark it and to
-    // write it, and pays a little more for its edges; three visits a
+    // One fill pays a unit for each pixel of its box, to mark it and to
+    // write it, and a little more for its rows and edges; three units a
     // pixel is above that.
     let one_fill = u64::from(regis::SCREEN_WIDTH) * u64::from(regis::SCREEN_HEIGHT) * 3;
     println!("{bytes} bytes of fills: {spent} work units spent of {allowance} earned");
@@ -219,4 +220,106 @@ fn an_abandoned_macrograph_does_not_swallow_what_follows() {
         events.iter().any(|event| matches!(event, Event::Reply(_))),
         "the report after the macrograph was swallowed"
     );
+}
+
+/// The bytes of each costly stream: far more drawing than they pay for,
+/// past the allowance saved up at the start ([`regis::limits::WORK_CAP`]).
+const COSTLY_STREAM_BYTES: usize = 300_000;
+
+/// Streams of one costly kind of drawing each, and of screen fills, the
+/// cheapest a unit (TODO-8205, DEC-8220): each asks for far more than its
+/// allowance.
+fn costly_streams() -> Vec<(&'static str, Vec<u8>)> {
+    let repeated = |start: &[u8], piece: &[u8]| {
+        let mut stream = start.to_vec();
+        while stream.len() + piece.len() <= COSTLY_STREAM_BYTES {
+            stream.extend_from_slice(piece);
+        }
+        stream
+    };
+    let string = [b"P[0,200]T'".as_slice(), &[b'M'; 32], b"'"].concat();
+    // Every row of a comb crosses every tooth: the most crossings a row
+    // can have.
+    let mut comb = String::from("F(P[0,0]V(B)");
+    for corner in 1..1_000 {
+        write!(comb, "[{},{}]", corner * 959 / 999, corner % 2 * 199).unwrap();
+    }
+    comb.push_str("(E))");
+    vec![
+        ("lines across the screen", repeated(b"", b"P[0,0]V[959,539]")),
+        ("curves of long spans", repeated(b"P[10,10]C(S)", b"[950,530][10,10]")),
+        ("characters of size 3, replacing", repeated(b"W(R)T(S3)", &string)),
+        ("circles of radius 1", repeated(b"P[480,270]", b"C[+1]")),
+        ("combs of 1,000 corners", repeated(b"", comb.as_bytes())),
+        ("fills of the screen", repeated(b"", b"F(V[0,0][959,0][959,539][0,539])")),
+    ]
+}
+
+/// What a stream may spend: the allowance at the start and what each byte
+/// earns.
+fn allowance_of(stream: &[u8]) -> u64 {
+    regis::limits::WORK_CAP + u64::try_from(stream.len()).unwrap() * regis::limits::WORK_PER_BYTE
+}
+
+#[test]
+fn every_costly_stream_asks_for_more_than_it_pays_for_and_spends_no_more() {
+    // TODO-8205: with a unit a pixel visited, a circle of radius 1 cost
+    // less than its five bytes earned, so a stream of them was never
+    // stopped, whatever its length.
+    for (name, stream) in costly_streams() {
+        let mut terminal = common::terminal();
+        let mut screen = Screen::new();
+        let events = terminal.feed_regis(&mut screen, &stream);
+        assert!(events.contains(&Event::LimitReached), "{name}: the stream was not stopped");
+        let (spent, allowance) = (terminal.base_work(), allowance_of(&stream));
+        assert!(spent <= allowance, "{name}: {spent} work units spent of {allowance}");
+    }
+}
+
+/// What a stream spent, and the time the fastest of three feeds took.
+fn spent_and_taken(stream: &[u8]) -> (u64, std::time::Duration) {
+    let mut fastest = std::time::Duration::MAX;
+    let mut spent = 0;
+    for _ in 0..3 {
+        let mut terminal = common::terminal();
+        let mut screen = Screen::new();
+        let started = Instant::now();
+        let _ = terminal.feed_regis(&mut screen, stream);
+        fastest = fastest.min(started.elapsed());
+        spent = terminal.base_work();
+    }
+    (spent, fastest)
+}
+
+/// How much longer than its work units claim a stream may take. A unit is
+/// at most about a nanosecond of oldvga's time whatever draws (`limits`,
+/// "The work weights"), and less on a faster machine: on oldvga these
+/// streams took 0.32 to 1.07 nanoseconds a unit alone and up to 3.1 with
+/// this file's other tests and another program's running beside them on
+/// its four threads, so four leaves room for a busy machine. With a unit a pixel visited, circles took 3.8
+/// nanoseconds a unit alone, characters 7.8, curves 12.5 and lines 15.
+const COSTLY_TIME_FACTOR: f64 = 4.0;
+
+/// Nanoseconds a work unit claims on oldvga (`limits`, "The work weights").
+const NANOSECONDS_A_UNIT: f64 = 1.0;
+
+#[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "timed in an optimised build, where the bound means something: cargo test --release, which scripts/check.sh full runs"
+)]
+fn a_stream_of_any_costly_kind_is_stopped_within_the_time_its_allowance_claims() {
+    // TODO-8205: with a unit a pixel visited, a stream of lines took 15
+    // nanoseconds a unit and one of fills 0.45, so the same allowance let
+    // lines draw thirty times as long.
+    for (name, stream) in &costly_streams() {
+        let (spent, taken) = spent_and_taken(stream);
+        let allowance = allowance_of(stream);
+        #[allow(clippy::cast_precision_loss, reason = "a measurement, well below 2^52")]
+        let (a_unit, claimed) = (taken.as_nanos() as f64 / spent.max(1) as f64, allowance as f64 * NANOSECONDS_A_UNIT);
+        println!("{name}: {} bytes, {spent} units of {allowance}, {taken:?}, {a_unit:.2} ns a unit", stream.len());
+        #[allow(clippy::cast_precision_loss, reason = "a measurement, well below 2^52")]
+        let taken = taken.as_nanos() as f64;
+        assert!(taken <= claimed * COSTLY_TIME_FACTOR, "{name}: {taken} ns against the {claimed} its allowance claims");
+    }
 }

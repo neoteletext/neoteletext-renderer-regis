@@ -267,17 +267,18 @@ fn a_chain_one_deeper_than_the_cap_is_refused_where_it_passes_it() {
 
 #[test]
 fn work_over_the_cap_fails_the_commit_and_hidden_drawings_cost_nothing() {
-    // One filled screen costs about 960 * 540 * 2 units; 200 uses pass
-    // MAX_REBUILD_WORK, 135 million (DEC-7792 item 11).
+    // One filled screen costs about 560,000 units (a unit a pixel, and its
+    // rows' edge tests and crossings, limits "The work weights"); 200 uses
+    // come within MAX_REBUILD_WORK, 135 million, and 300 pass it.
     let master = "D(B1)F(V[0,0][959,0][959,539][0,539])D(E)D(S1(V0))";
     let uses = |count: u16| (0..count).map(|n| format!("D(S{}(R1))", n + 2)).collect::<Vec<_>>().concat();
-    let (_, _, events, picture) = run(format!("{master}{}D(C)", uses(100)).as_bytes());
+    let (_, _, events, picture) = run(format!("{master}{}D(C)", uses(200)).as_bytes());
     assert_eq!(events, [Event::Committed(1)]);
     assert!(picture.work() > 94_500_000 && picture.work() <= regis::limits::MAX_REBUILD_WORK, "{}", picture.work());
-    let (_, _, events, _) = run(format!("{master}{}D(C)", uses(200)).as_bytes());
+    let (_, _, events, _) = run(format!("{master}{}D(C)", uses(300)).as_bytes());
     assert_eq!(failure(&events), Some((CommitError::Work.code(), 0)));
     // Hidden, the same uses cost nothing.
-    let hidden = (0..200).map(|n| format!("D(S{}(R1,V0))", n + 2)).collect::<Vec<_>>().concat();
+    let hidden = (0..300).map(|n| format!("D(S{}(R1,V0))", n + 2)).collect::<Vec<_>>().concat();
     let (_, _, events, picture) = run(format!("{master}{hidden}D(C)").as_bytes());
     assert_eq!(events, [Event::Committed(1)]);
     assert_eq!(picture.work(), 0);
@@ -460,8 +461,8 @@ fn a_terminal_and_a_validator_can_be_handed_to_another_thread() {
 #[test]
 fn the_terminal_says_what_drawing_on_the_base_cost() {
     let (terminal, ..) = run(b"P[0,0]V[99,0]");
-    assert_eq!(terminal.base_work(), 100, "a point for each pixel of the line");
+    assert_eq!(terminal.base_work(), 100 * regis::limits::POINT_COST, "a point for each pixel of the line");
     let (terminal, .., picture) = run(b"D(B1)V[0,0][99,0]D(E)D(C)");
     assert_eq!(terminal.base_work(), 0, "numbered drawings are not drawn on the base");
-    assert!(picture.work() >= 100);
+    assert!(picture.work() >= 100 * regis::limits::POINT_COST);
 }

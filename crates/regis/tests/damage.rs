@@ -7,6 +7,7 @@ mod common;
 
 use core::fmt::Write as _;
 
+use regis::limits::DRAWING_VISIT_COST;
 use regis::{AnimationState, ForcedLook, Picture, Screen, Terminal, ViewerState};
 
 /// A linear congruential generator, so the tests need no library and
@@ -215,7 +216,7 @@ fn moving_one_small_drawing_repaints_only_what_it_covered_and_covers() {
     // The background is replayed, cut to the square's old and new places,
     // and only that part of it is paid for.
     let moved = picture.work();
-    assert!(moved < whole / 50, "{moved} against {whole}");
+    assert!(moved < whole / 40, "{moved} against {whole}");
 
     // A drawing the change does not touch is not replayed at all.
     let _ = terminal.feed_regis(&mut screen, b"D(B3)W(I4)F(P[0,0]V[0,0][99,0][99,99][0,99])D(E)D(S3(X600,Y300),C)");
@@ -223,7 +224,7 @@ fn moving_one_small_drawing_repaints_only_what_it_covered_and_covers() {
     assert_eq!(pixel(&picture, 650, 350), 4);
     let _ = terminal.feed_regis(&mut screen, b"D(S2(X120),C)");
     terminal.compose(&screen, &mut picture);
-    assert_eq!(picture.work(), moved + 64, "the visit to drawing 3 is paid for and nothing more of it");
+    assert_eq!(picture.work(), moved + DRAWING_VISIT_COST, "the visit to drawing 3 is paid for and nothing more of it");
     let mut fresh = Picture::new();
     terminal.compose(&screen, &mut fresh);
     assert!(fresh.work() > whole + 10_000, "painted whole, drawing 3 costs its area: {}", fresh.work());
@@ -232,7 +233,7 @@ fn moving_one_small_drawing_repaints_only_what_it_covered_and_covers() {
     // Nothing changed: nothing is repainted.
     terminal.compose(&screen, &mut picture);
     assert_eq!(picture.changed_rows(), None);
-    assert_eq!(picture.work(), 3 * 64, "only the visits to the three drawings are paid for");
+    assert_eq!(picture.work(), 3 * DRAWING_VISIT_COST, "only the visits to the three drawings are paid for");
 }
 
 #[test]
@@ -273,7 +274,8 @@ fn two_changes_far_apart_repaint_two_places_and_nothing_between() {
     let _ = terminal.feed_regis(&mut screen, b"D(S1(X20,Y101))D(S10(X650,Y101),C)");
     terminal.compose(&screen, &mut picture);
     let moved = picture.work();
-    assert!(moved * 4 < whole, "two squares' places, not the eight between: {moved} against {whole}");
+    // The eight between are visited, as every drawing is, and not replayed.
+    assert!(moved * 3 < whole, "two squares' places, not the eight between: {moved} against {whole}");
     let mut fresh = Picture::new();
     terminal.compose(&screen, &mut fresh);
     assert_eq!(picture.canvas(), fresh.canvas());

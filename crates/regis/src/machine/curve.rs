@@ -7,7 +7,7 @@ use super::Machine;
 use super::frames::Context;
 use crate::geometry::Point;
 use crate::lexer::Token;
-use crate::limits::{ARC_STEP_COST, CURVE_PIECE_COST, CURVE_WINDOW};
+use crate::limits::{ARC_CHORD_COST, ARC_STEP_COST, CURVE_PIECE_COST, CURVE_WINDOW};
 use crate::raster::{arc_points, span_pieces, span_points};
 use crate::surface::Screen;
 
@@ -116,6 +116,9 @@ impl Machine {
     /// One chord of an arc. A whole circle ends on the pixel it began on,
     /// so its first chord leaves that pixel to the last.
     fn arc_piece(&mut self, screen: &mut Screen, from: Point, to: Point, first_of_circle: bool) {
+        if !self.work.spend(ARC_CHORD_COST) {
+            return;
+        }
         if first_of_circle {
             self.pen.chain = Some(from);
         }

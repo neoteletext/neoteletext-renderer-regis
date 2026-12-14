@@ -225,7 +225,7 @@ nav { font-size: 0.95rem; color: var(--muted); }
 <tr><td><code>G</code></td><td class="n">0 to 3</td><td>Layer of a top-level drawing: background, scene (the default), sprites, overlay</td></tr>
 <tr><td><code>N</code></td><td class="n">a drawing, or 0</td><td>Alternative look: drawn in its place while the receiver forces it</td></tr>
 <tr><td><code>F</code></td><td class="n"><code>F(n,n,…)</code>, 1 to 256 drawings, or <code>F0</code></td><td>Frame list: the entry the frame in force names is drawn in its place</td></tr>
-<tr><td><code>T</code></td><td class="n">0 to 32,767</td><td>Paint rate: painted gradually at 100 work units a second for each unit; 0 at once</td></tr>
+<tr><td><code>T</code></td><td class="n">0 to 32,767</td><td>Paint rate: painted gradually at 1,200 work units a second for each unit, 100 pixels of line; 0 at once</td></tr>
 <tr><td><code>U</code></td><td class="n"><code>U'text'</code>, at most 1,024 bytes, or <code>U''</code></td><td>Label: what a screen reader speaks for it. Never drawn</td></tr>
 </table>
 <p>A label or a title is a quoted string as v1 writes one, read as ISO/IEC 8859-1, with no backspace, tab, line feed or carriage return; anything else in its place is malformed. <code>Terminal::label</code>, <code>labels</code> and <code>title</code> (and the same on <code>Validator</code>) read what the last commit left.</p>
@@ -257,20 +257,20 @@ nav { font-size: 0.95rem; color: var(--muted); }
 <tr><td>Macrograph nesting</td><td class="n">16</td><td>Invocation ignored</td></tr>
 <tr><td>Fill vertices</td><td class="n">4,096</td><td>Rest ignored</td></tr>
 <tr><td>Character cell side</td><td class="n">2,560 pixels</td><td>Clamped</td></tr>
-<tr><td>Work allowance</td><td class="n">21,600,000 units saved up; 346 earned for each byte fed</td><td>Drawing skipped; <code>LimitReached</code></td></tr>
+<tr><td>Work allowance</td><td class="n">50,000,000 units saved up; 346 earned for each byte fed</td><td>Drawing skipped; <code>LimitReached</code></td></tr>
 <tr><td>Events in one call</td><td class="n">1,024</td><td>Dropped; <code>LimitReached</code></td></tr>
 <tr><td>Reply bytes</td><td class="n">4,096 saved up; 1 earned for each byte fed</td><td>Reply dropped; <code>LimitReached</code></td></tr>
 <tr><td>Delay</td><td class="n">3,600 ticks (one minute) saved up; 1 earned for each byte fed</td><td>Cut; <code>LimitReached</code></td></tr>
 <tr><td>Font text</td><td class="n">1 MiB</td><td><code>Error::FontTooLong</code></td></tr>
-<tr><td>Numbered drawings</td><td class="n">65,535; 4 MiB of contents; 8 MiB staged for one commit; nesting of 1,000; 135,000,000 work units a repaint</td><td>The commit fails, codes 1 to 6</td></tr>
+<tr><td>Numbered drawings</td><td class="n">65,535; 4 MiB of contents; 8 MiB staged for one commit; nesting of 1,000; 150,000,000 work units a repaint</td><td>The commit fails, codes 1 to 6</td></tr>
 <tr><td>Layers</td><td class="n">4</td><td>The attribute is malformed: code 7</td></tr>
 <tr><td>Frames in a frame list</td><td class="n">256, as many as the one-byte frame number names</td><td>The attribute is malformed: code 7</td></tr>
 <tr><td>Paint rate</td><td class="n">32,767</td><td>The attribute is malformed: code 7</td></tr>
 <tr><td>A label, a title</td><td class="n">1,024 bytes each, the string bound</td><td>Malformed: code 7</td></tr>
 <tr><td>Drawings holding animation state</td><td class="n">Any committed drawing, each state counted in <code>held_bytes()</code></td><td>—</td></tr>
-<tr><td>Animation repainting, kept by the receiver</td><td class="n">The repaint budget, 270,000,000 work units a second</td><td>A frame whose turn passes unpainted is skipped</td></tr>
+<tr><td>Animation repainting, kept by the receiver</td><td class="n">The repaint budget, 300,000,000 work units a second</td><td>A frame whose turn passes unpainted is skipped</td></tr>
 </table>
-<p>A work unit is one pixel visited. Lines, shading, fills, text cells, erasing and scrolling all pay; an arc pays 4 units a degree, and a curve 4 units for each straight piece (one for each six pixels of a span) before drawing it; each byte run out of a macrograph costs 64 units. The budgets are credited byte by byte, so a stream is treated the same however it is divided between calls. If the allowance runs out inside a macrograph, the rest of it is dropped and the parser starts afresh at the next command.</p>
+<p>A work unit is about a nanosecond of drawing on the reference machine, oldvga (Intel Core i3-4130), each kind of drawing weighted by its measured time (TODO-8205): 12 a point of a line or curve, 8 a pixel shaded to a line (17 with a shading character), 15 a degree of an arc and 21 a chord, 56 a straight piece of an interpolated curve (one piece for each 6 pixels of a span, at least 4), 250 a character and 4 a pixel of its cell (8 when its blank pixels are written too), 400 a fill and 1 a pixel of its box (3 with a shading character), 2 a corner on each of its rows, 27 a crossing of an edge with a row and 2 a pixel of its outline, 16,500 an erase, 3 a pixel scrolled, and 23 for each byte a macrograph call expands to; <code>limits.rs</code> gives each weight's measurement. Arcs, curves, fills and characters pay before they are drawn. The budgets are credited byte by byte, so a stream is treated the same however it is divided between calls. If the allowance runs out inside a macrograph, the rest of it is dropped and the parser starts afresh at the next command.</p>
 
 <h2 id="differences">Differences from a VT340</h2>
 <table>
