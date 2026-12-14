@@ -107,6 +107,14 @@ impl WriteControls {
     /// The pattern bit for the `step`-th point drawn: the eight bits are
     /// read from the left, each held for the multiplier's count of points.
     pub(crate) fn pattern_bit(&self, step: u32) -> bool {
+        // A solid or empty pattern gives the same bit at every step, and
+        // most lines are solid: the division below was a fifth of a solid
+        // line pixel's time on oldvga (TODO-8205).
+        match self.pattern {
+            u8::MAX => return true,
+            0 => return false,
+            _ => {}
+        }
         let index =
             step.checked_div(self.pattern_multiplier.max(1)).unwrap_or(0).checked_rem(PATTERN_BITS).unwrap_or(0);
         (self.pattern >> (PATTERN_BITS.saturating_sub(1).saturating_sub(index))) & 1 == 1
@@ -146,5 +154,17 @@ mod tests {
         controls.pattern_multiplier = 2;
         let bits: alloc::vec::Vec<bool> = (0..16).map(|step| controls.pattern_bit(step)).collect();
         assert_eq!(bits, [[true; 8], [false; 8]].concat());
+    }
+
+    #[test]
+    fn a_solid_or_empty_pattern_gives_its_bit_at_every_step_and_multiplier() {
+        for (pattern, bit) in [(u8::MAX, true), (0, false)] {
+            for multiplier in [0, 1, 2, 3, 16] {
+                let controls = WriteControls { pattern, pattern_multiplier: multiplier, ..WriteControls::default() };
+                for step in [0, 1, 7, 8, 9, 1_000, u32::MAX] {
+                    assert_eq!(controls.pattern_bit(step), bit, "{pattern:#b} at {multiplier}, step {step}");
+                }
+            }
+        }
     }
 }

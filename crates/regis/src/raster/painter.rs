@@ -10,7 +10,7 @@ use crate::convert::{to_u32, to_u64};
 use crate::geometry::Point;
 use crate::surface::Canvas;
 use crate::work::Work;
-use crate::write::{Shade, Tile, WriteControls};
+use crate::write::{PATTERN_BITS, Shade, Tile, WriteControls};
 
 /// A page being drawn on.
 pub(crate) struct Painter<'a> {
@@ -19,7 +19,36 @@ pub(crate) struct Painter<'a> {
     controls: WriteControls,
     /// Points drawn since the command began: the place in pattern memory.
     phase: &'a mut u32,
+    /// The place `phase` gives in pattern memory, stepped with it so that a
+    /// point's bit is found without a division (TODO-8205).
+    place: PatternPlace,
     work: &'a mut Work,
+}
+
+/// A place in pattern memory: which of the eight bits, and how many points
+/// it has been held for of the multiplier's count.
+#[derive(Clone, Copy)]
+struct PatternPlace {
+    bit: u32,
+    held: u32,
+    multiplier: u32,
+}
+
+impl PatternPlace {
+    /// The place of the `step`-th point (`WriteControls::pattern_bit`).
+    fn at(step: u32, multiplier: u32) -> Self {
+        let multiplier = multiplier.max(1);
+        Self { bit: step / multiplier % PATTERN_BITS, held: step % multiplier, multiplier }
+    }
+
+    /// Moves on one point.
+    fn step(&mut self) {
+        self.held += 1;
+        if self.held == self.multiplier {
+            self.held = 0;
+            self.bit = (self.bit + 1) % PATTERN_BITS;
+        }
+    }
 }
 
 impl<'a> Painter<'a> {
@@ -30,7 +59,8 @@ impl<'a> Painter<'a> {
         phase: &'a mut u32,
         work: &'a mut Work,
     ) -> Self {
-        Self { canvas, ink: Ink::new(&controls, background), controls, phase, work }
+        let place = PatternPlace::at(*phase, controls.pattern_multiplier);
+        Self { canvas, ink: Ink::new(&controls, background), controls, phase, place, work }
     }
 
     /// Draws one point of a line or curve: the next pattern bit, or with
@@ -43,8 +73,23 @@ impl<'a> Painter<'a> {
         if let Some(shade) = self.controls.shade {
             return self.shade_from(at, shade);
         }
-        let on = self.controls.pattern_bit(*self.phase);
         *self.phase = self.phase.wrapping_add(1);
+        // A solid or empty pattern, as most are, has no place to keep.
+        let on = match self.controls.pattern {
+            u8::MAX => true,
+            0 => false,
+            pattern => {
+                let on = (pattern >> (PATTERN_BITS - 1 - self.place.bit)) & 1 == 1;
+                // At the wrap of `phase` the place starts again from it, as
+                // `pattern_bit` would.
+                if *self.phase == 0 {
+                    self.place = PatternPlace::at(0, self.place.multiplier);
+                } else {
+                    self.place.step();
+                }
+                on
+            }
+        };
         let ink = self.ink;
         self.canvas.update(at.x, at.y, |old| ink.apply(old, on));
         true
@@ -170,4 +215,43 @@ fn tile_bit(tile: Tile, x: i32, y: i32) -> bool {
     let row = y.rem_euclid(tile.height) * SIDE / tile.height;
     let bits = usize::try_from(row).ok().and_then(|row| tile.rows.get(row)).copied().unwrap_or(0);
     (0..SIDE).contains(&column) && (bits >> (SIDE - 1 - column)) & 1 == 1
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::Painter;
+    use crate::geometry::Point;
+    use crate::surface::Canvas;
+    use crate::work::Work;
+    use crate::write::WriteControls;
+
+    /// The points a painter writes along a row from `start` in pattern
+    /// memory, against the bits `pattern_bit` gives for the same steps.
+    fn drawn_and_divided(pattern: u8, multiplier: u32, start: u32, points: i32) -> (Vec<bool>, Vec<bool>) {
+        let controls = WriteControls { pattern, pattern_multiplier: multiplier, ..WriteControls::default() };
+        let mut canvas = Canvas::new();
+        let (mut phase, mut work) = (start, Work::new());
+        let mut painter = Painter::new(&mut canvas, controls, 0, &mut phase, &mut work);
+        for x in 0..points {
+            assert!(painter.point(Point::new(x, 0)));
+        }
+        let drawn = (0..points).map(|x| canvas.get(x, 0) == Some(controls.foreground)).collect();
+        let divided = (0..points).map(|x| controls.pattern_bit(start.wrapping_add(x.unsigned_abs()))).collect();
+        (drawn, divided)
+    }
+
+    #[test]
+    fn stepping_through_pattern_memory_gives_the_bits_dividing_gives() {
+        for pattern in [0b1011_0010_u8, 0b1000_0000, 0b0111_1111, u8::MAX, 0] {
+            for multiplier in [0, 1, 2, 3, 7, 16] {
+                // The last start crosses the wrap of the step count.
+                for start in [0, 5, 1_000, u32::MAX - 40] {
+                    let (drawn, divided) = drawn_and_divided(pattern, multiplier, start, 300);
+                    assert_eq!(drawn, divided, "{pattern:#010b} at {multiplier}, from {start}");
+                }
+            }
+        }
+    }
 }
