@@ -258,9 +258,18 @@ impl Scene {
             return false;
         }
         let was_visible = self.shown_up_the_chain(number);
+        // The states already kept fit the cap (the commit and every state
+        // before this one were checked), and the check counts a drawing
+        // that is visible or that a state shows. So only a state that
+        // shows a hidden drawing no state showed yet can make the scene
+        // dearer; any other gives the check's last answer, and the walk
+        // of the whole scene it takes is not done again.
+        let newly_counted = state.shown == Some(true)
+            && !self.committed.get(number).is_some_and(|drawing| drawing.visible)
+            && self.animation.get(&number).is_none_or(|kept| kept.shown != Some(true));
         self.animation.insert(number, state);
         let mut kept = true;
-        if state.shown == Some(true) && !self.animation_work_fits() {
+        if newly_counted && !self.animation_work_fits() {
             // The commit's check of work did not count this drawing shown
             // (SOLVEDSECURITYISSUES 014).
             if let Some(state) = self.animation.get_mut(&number) {

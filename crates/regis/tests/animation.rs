@@ -6,6 +6,7 @@
 mod common;
 
 use std::fmt::Write as _;
+use std::time::{Duration, Instant};
 
 use regis::limits::{MAX_FRAME_ENTRIES, MAX_REBUILD_WORK};
 use regis::{AnimationState, CommittedDrawing, Event, ForcedLook, Picture, Rectangle, Screen, Terminal, Validator};
@@ -1001,4 +1002,39 @@ fn showing_hidden_drawings_cannot_take_a_repaint_over_the_cap() {
     let still = (10..310).filter(|number| terminal.animation(*number).unwrap().shown == Some(true)).count();
     assert!(still > 0 && still < usize::from(kept), "{still} of {kept} still shown");
     assert!(composed(&mut terminal, &screen).work() <= MAX_REBUILD_WORK);
+}
+
+/// The most a state that shows a drawing the commit already counted may
+/// take in the median, in an optimised build. Measured on oldvga (Intel
+/// Core i3-4130, 14 December 2026) on a scene of 1,000 visible drawings:
+/// 636 microseconds in the median before, when every such state walked the
+/// whole scene to check its work again, and 0.37 after.
+const SHOW_COUNTED_MEDIAN: Duration = Duration::from_micros(50);
+
+#[test]
+fn showing_a_drawing_already_counted_does_not_walk_the_whole_scene_again() {
+    // A thousand visible drawings: the commit counted every one of them, so
+    // showing them again cannot make the scene dearer.
+    let mut input = String::new();
+    for number in 1..=1000 {
+        write!(input, "D(B{number})P[0,0]V[10,10]D(E)").unwrap();
+    }
+    input.push_str("D(C)");
+    let (mut terminal, _screen, events) = fed(&input);
+    assert_eq!(events, [Event::Committed(1)]);
+    let mut times = Vec::new();
+    for round in 0..3_i16 {
+        for number in 1..=1000 {
+            let state = AnimationState { shown: Some(true), position: Some((round, 0)), ..NONE };
+            let started = Instant::now();
+            assert!(terminal.set_animation(number, state));
+            times.push(started.elapsed());
+        }
+    }
+    times.sort_unstable();
+    let median = times[times.len() / 2];
+    println!("showing a counted drawing: {median:?} in the median");
+    if !cfg!(debug_assertions) {
+        assert!(median <= SHOW_COUNTED_MEDIAN, "{median:?} against {SHOW_COUNTED_MEDIAN:?}");
+    }
 }
