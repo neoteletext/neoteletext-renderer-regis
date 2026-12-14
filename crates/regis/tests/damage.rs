@@ -35,9 +35,10 @@ impl Random {
 }
 
 /// Contents of every kind: lines, patterns, complement and erase writing,
-/// shading, fills, text, curves, plane selection, a macrograph, and
-/// positions far off the page.
-const CONTENTS: [&str; 14] = [
+/// shading, fills, text, curves, plane selection, a macrograph, positions
+/// far off the page, and colours chosen by value, which the output map
+/// turns into a colour-map address (manual chapter 2).
+const CONTENTS: [&str; 16] = [
     "W(I3)P[0,0]V[60,0][60,40][0,40][0,0]",
     "W(I5,P2)P[0,0]V[120,90]",
     "W(C,I7)P[5,5]V[80,5][80,60]",
@@ -52,6 +53,8 @@ const CONTENTS: [&str; 14] = [
     "W(F3,I15)P[0,0]V[90,10]",
     "@AW(I8)P[-300,-200]V[400,300]",
     "W(I12,P4(M3))P[0,0]V[0,70][70,70]",
+    "W(I(R))P[0,0]V[50,20][0,40]",
+    "W(I(H240L50S100))F(C[+20])",
 ];
 
 /// One random step of a stream: a definition, attributes, a deletion, base
@@ -60,7 +63,7 @@ fn operation(random: &mut Random) -> String {
     let drawing = random.drawing();
     let other = random.below(9);
     let (x, y) = random.place();
-    match random.below(20) {
+    match random.below(21) {
         0..=2 => format!("D(B{drawing}){}D(E)", random.pick(&CONTENTS)),
         3..=5 => format!("D(S{drawing}(X{x},Y{y}))"),
         6 => format!("D(S{drawing}(P{other}))"),
@@ -92,6 +95,9 @@ fn operation(random: &mut Random) -> String {
         17 if other == 0 => format!("D(S{drawing}(F0))"),
         17 => format!("D(S{drawing}(F({other},{})))", random.drawing()),
         18 => format!("D(S{drawing}(T{}))", random.below(3) * (1 + random.below(40))),
+        // A change to the output map: a colour chosen by value may then
+        // be another colour-map address.
+        19 => format!("S(M{}(H{}L{}S100))", random.below(16), random.below(360), random.below(101)),
         _ => "D(Z)".to_string(),
     }
 }

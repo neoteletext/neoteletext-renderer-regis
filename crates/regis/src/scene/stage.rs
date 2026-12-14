@@ -30,6 +30,10 @@ pub(super) struct Measured {
     /// The pixels it can write, relative to the drawing's origin and
     /// before any clipping; `None` if it writes none.
     pub(super) reach: Option<Bounds>,
+    /// It chooses a colour by value, so it may paint other colour-map
+    /// addresses under another output map; contents that do not paint
+    /// the same whatever the map holds.
+    pub(super) reads_map: bool,
 }
 
 /// A numbered drawing (`docs/regis-v2.md`, "Attributes").

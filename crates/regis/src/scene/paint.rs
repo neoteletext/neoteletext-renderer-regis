@@ -63,6 +63,9 @@ pub(super) struct Step {
     /// `Some` while the drawing is being painted gradually and this step
     /// is not yet whole: the work units of it painted so far.
     part: Option<u64>,
+    /// Its contents choose a colour by value (`Measured::reads_map`), or
+    /// were not measured: a change to the output map can change it.
+    reads_map: bool,
 }
 
 impl Step {
@@ -240,6 +243,14 @@ impl Damage {
         self.add(Some(merged));
     }
 
+    /// Adds the area of every step whose contents choose a colour by
+    /// value: what a change to the output map can change.
+    fn add_reading_map<'a>(&mut self, steps: impl Iterator<Item = &'a Step>) {
+        for step in steps.filter(|step| step.reads_map) {
+            self.add(step.area);
+        }
+    }
+
     /// Adds every rectangle of another.
     fn join(&mut self, other: &Self) {
         for &area in &other.rectangles {
@@ -324,13 +335,15 @@ impl Scene {
         let window = Window { left: 0, right: -1, whole_cost: true, ..Window::page() };
         let work = play(&mut self.player, &mut nowhere, contents, window, MAX_REBUILD_WORK);
         let reach = nowhere.page_mut(0).and_then(crate::surface::Canvas::take_reach);
-        work.map(|work| super::stage::Measured { work, reach })
+        let reads_map = self.player.machine.chose_by_value;
+        work.map(|work| super::stage::Measured { work, reach, reads_map })
     }
 
     /// Makes the picture: the base, then every visible drawing in drawing
     /// order, layer by layer. A picture this scene painted before is
     /// repainted only where the base, the drawings, the viewer state, the
-    /// animation state or the progress of gradual painting changed it;
+    /// animation state, the progress of gradual painting or, for drawings
+    /// that choose a colour by value, the output map changed it;
     /// the result is the same, pixel for pixel and in the pick record, as
     /// painting it whole (`docs/regis-v2.md`, "Commit and repaint").
     ///
@@ -362,10 +375,10 @@ impl Scene {
         }
         let Layout { steps, origins, visits } = layout;
         let base = base.displayed();
-        let before = picture
-            .painted
-            .take()
-            .filter(|before| listed && before.palette == *palette && before.tables_version == self.tables_version);
+        let before = picture.painted.take().filter(|before| listed && before.tables_version == self.tables_version);
+        // A drawing's pixels are colour-map addresses, so a new output map
+        // changes only those of contents that choose a colour by value.
+        let map_changed = before.as_ref().is_some_and(|before| before.palette != *palette);
         let whole = before.is_none();
         let mut work = visits.saturating_mul(DRAWING_VISIT_COST);
         if !listed {
@@ -391,10 +404,16 @@ impl Scene {
                 let (old_behind, old_over) =
                     before.steps.split_at_checked(before.background).unwrap_or((&before.steps, &[]));
                 let mut behind_damage = changed(old_behind, behind);
+                if map_changed {
+                    behind_damage.add_reading_map(old_behind.iter().chain(behind));
+                }
                 base_changed = difference(&before.base, base.pixels());
                 behind_damage.add(base_changed);
                 behind_damage.once_per_step(behind);
                 let mut damage = changed(old_over, over);
+                if map_changed {
+                    damage.add_reading_map(old_over.iter().chain(over));
+                }
                 damage.join(&behind_damage);
                 damage.once_per_step(over);
                 (behind_damage, damage)
@@ -712,7 +731,8 @@ impl Walk<'_> {
         let area = place.clip.and_then(|clip| reach.and_then(|reach| reach.within(clip)));
         let bytes = u64::try_from(drawing.contents.len()).unwrap_or(u64::MAX).saturating_mul(DRAWING_BYTE_COST);
         let cost = drawing.measured.map_or(0, |measured| measured.work.saturating_sub(bytes));
-        (sink.step)(Step { contents: drawing.contents.clone(), window, area, cost, part: None });
+        let reads_map = drawing.measured.is_none_or(|measured| measured.reads_map);
+        (sink.step)(Step { contents: drawing.contents.clone(), window, area, cost, part: None, reads_map });
     }
 
     /// The work units a paint rate pays for a drawing: everything painted

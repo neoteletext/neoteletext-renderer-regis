@@ -91,6 +91,10 @@ pub(crate) struct Machine {
     pub(super) numbered: Numbered,
     /// `D` operations read and not yet collected by the terminal.
     pub(crate) operations: Vec<Operation>,
+    /// A colour was chosen by value since power-up, so what was drawn
+    /// depends on the output map (manual chapter 2, "Output Mapping
+    /// Control"): how a numbered drawing's contents are known to.
+    pub(crate) chose_by_value: bool,
 }
 
 impl Machine {
@@ -145,6 +149,7 @@ impl Machine {
             reading: Reading::Stream,
             numbered: Numbered::default(),
             operations: Vec::new(),
+            chose_by_value: false,
         }
     }
 

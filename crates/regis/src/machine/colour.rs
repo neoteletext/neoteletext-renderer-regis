@@ -71,8 +71,12 @@ impl Machine {
                     self.palette.set(location, colour);
                 }
             }
-            ColourTarget::Background => self.pen.background = self.palette.nearest(colour),
+            ColourTarget::Background => {
+                self.chose_by_value = true;
+                self.pen.background = self.palette.nearest(colour);
+            }
             ColourTarget::Foreground { temporary } => {
+                self.chose_by_value = true;
                 let nearest = self.palette.nearest(colour);
                 self.controls_mut(temporary).foreground = nearest;
             }
