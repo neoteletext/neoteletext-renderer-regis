@@ -1,7 +1,7 @@
 //! ReGIS v2: numbered drawings (`docs/regis-v2.md`).
 
 use common::{DEEPEST, on_deep_stack};
-use regis::{CommitError, Event, Picture, Screen, Terminal};
+use regis::{CommitError, Event, Picture, Screen, Terminal, Validator};
 
 mod common;
 
@@ -49,6 +49,30 @@ fn a_drawing_appears_at_its_position_only_after_the_commit() {
     assert_eq!(screen.displayed().pixel(100, 50), Some(0), "the base holds no numbered drawing");
     assert_eq!(picture.commits(), 1);
     assert!(picture.work() > 0);
+}
+
+/// A committed drawing's contents are given back as received, so that a
+/// sender that feeds a terminal or a validator need keep no copy of its
+/// own: only once committed, the last commit's, empty for a drawing never
+/// defined, and none for a drawing that does not exist.
+#[test]
+fn a_committed_drawings_contents_are_given_as_received() {
+    let (terminal, ..) = run(format!("D(B3){SQUARE}D(E)").as_bytes());
+    assert_eq!(terminal.contents(3), None, "a definition waits for its commit");
+    let (terminal, _, events, _) = run(format!("D(B3){SQUARE}D(E)D(S4(X1),C)").as_bytes());
+    assert_eq!(events, [Event::Committed(1)]);
+    assert_eq!(terminal.contents(3), Some(SQUARE.as_bytes()));
+    assert_eq!(terminal.contents(4), Some(&b""[..]), "a drawing never defined has none");
+    assert_eq!(terminal.contents(5), None);
+    let again = format!("D(B3){SQUARE}D(E)D(C)D(B3)P[1,1]D(E)");
+    let (terminal, ..) = run(again.as_bytes());
+    assert_eq!(terminal.contents(3), Some(SQUARE.as_bytes()), "a staged redefinition is not given");
+    let (terminal, ..) = run(format!("{again}D(C)D(K3,C)").as_bytes());
+    assert_eq!(terminal.contents(3), None, "a deleted drawing has none");
+    let mut validator = Validator::new();
+    let events = validator.feed_regis(format!("D(B3){SQUARE}D(E)D(C)D(B3)P[1,1]D(E)D(C)").as_bytes());
+    assert_eq!(events, [Event::Committed(1), Event::Committed(2)]);
+    assert_eq!(validator.contents(3), Some(&b"P[1,1]"[..]));
 }
 
 #[test]
@@ -435,7 +459,7 @@ fn arbitrary_drawing_operations_never_panic_and_stay_within_the_work_cap() {
 fn the_validator_fails_the_commits_a_terminal_would_and_no_others() {
     let good = format!("D(B1){SQUARE}D(E)D(S1(X10,I1),C)");
     for (stream, expected) in [(good.clone(), None), (format!("{good}D(S2(P9),C)"), Some((5, 2)))] {
-        let mut validator = regis::Validator::new();
+        let mut validator = Validator::new();
         let mut events = validator.feed_regis(stream.as_bytes());
         events.extend(validator.finish());
         assert_eq!(failure(&events), expected);
@@ -454,7 +478,7 @@ fn the_origins_are_those_of_the_detectable_drawings_painted() {
 fn a_terminal_and_a_validator_can_be_handed_to_another_thread() {
     fn sendable<T: Send>() {}
     sendable::<Terminal>();
-    sendable::<regis::Validator>();
+    sendable::<Validator>();
     sendable::<Picture>();
 }
 

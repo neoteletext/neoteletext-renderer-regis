@@ -352,6 +352,11 @@ impl Scene {
         })
     }
 
+    /// The contents of a committed drawing, as received.
+    pub(crate) fn committed_contents(&self, number: u16) -> Option<&[u8]> {
+        Some(&self.committed.get(number)?.contents)
+    }
+
     /// The drawing a committed drawing is a child of (`P`), 0 for a
     /// top-level drawing.
     pub(crate) fn parent(&self, number: u16) -> Option<u16> {

@@ -222,6 +222,20 @@ impl Terminal {
         self.scene.committed_drawing(number)
     }
 
+    /// The contents of numbered drawing `number` as the last successful
+    /// commit left them: the bytes between its `D(B n)` and `D(E)`, as
+    /// received (`docs/regis-v2.md`, "Definitions"), empty for a drawing
+    /// never defined. `None` when the drawing does not exist. A definition
+    /// still waiting for its commit is not given. The terminal holds the
+    /// contents already, so that a sender that feeds every byte it sends
+    /// to a terminal or a validator, as the browser's script host does, can
+    /// read them here and need not keep a copy of its own: what it holds of
+    /// a drawing's contents is then this one copy.
+    #[must_use]
+    pub fn contents(&self, number: u16) -> Option<&[u8]> {
+        self.scene.committed_contents(number)
+    }
+
     /// The numbered drawing that numbered drawing `number` is a child of,
     /// as the last successful commit left it: the attribute `P`, 0 for a
     /// top-level drawing. `None` when the drawing does not exist. The pick

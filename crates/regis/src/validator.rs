@@ -104,6 +104,13 @@ impl Validator {
         self.terminal.committed_drawing(number)
     }
 
+    /// The contents of a committed numbered drawing, as
+    /// [`Terminal::contents`] gives them.
+    #[must_use]
+    pub fn contents(&self, number: u16) -> Option<&[u8]> {
+        self.terminal.contents(number)
+    }
+
     /// The label of a committed numbered drawing, as [`Terminal::label`]
     /// gives it (DEC-6638 item 6).
     #[must_use]
