@@ -17,9 +17,9 @@ pub(crate) const MAX_TICKS: u32 = 36_000;
 /// held as a few numbers whatever its period, and a period longer than the
 /// run (`MAX_TICKS`) leaves its first frame shown.
 const MAX_PERIOD: u32 = u16::MAX as u32;
-/// The highest frame number: the byte the animation state holds it in
-/// (ANIM-6; the engine's `MAX_FRAME`, widened by TODO-7749).
-const LAST_FRAME: u8 = u8::MAX;
+/// The highest frame number: every value of the two bytes the animation
+/// state holds it in (ANIM-6; the engine's `MAX_FRAME`, DEC-8346 item 1).
+const LAST_FRAME: u16 = u16::MAX;
 /// The highest layer (ANIM-6).
 const TOP_LAYER: u8 = 3;
 /// The highest forced look: the alternative look (ANIM-6).
@@ -38,10 +38,10 @@ pub(crate) enum Operation {
     Look(ForcedLook),
     /// The layer, or `None` to keep it; the order.
     Order(Option<u8>, i8),
-    Frame(u8),
+    Frame(u16),
     Cycle {
-        first: u8,
-        last: u8,
+        first: u16,
+        last: u16,
         period: u32,
         once: bool,
     },
@@ -144,8 +144,8 @@ pub(crate) fn parse(text: &str) -> Result<Vec<Timed>, String> {
 /// A drawing changing its frame by itself (ANIM-14).
 #[derive(Clone, Copy, Debug)]
 struct Cycle {
-    first: u8,
-    last: u8,
+    first: u16,
+    last: u16,
     period: u32,
     once: bool,
     /// The tick it started: the tick after its operation ran.
@@ -154,13 +154,13 @@ struct Cycle {
 
 impl Cycle {
     /// The frame at a tick, and whether the cycle has then ended.
-    fn frame(self, tick: u32) -> (u8, bool) {
+    fn frame(self, tick: u32) -> (u16, bool) {
         let Some(steps) = tick.checked_sub(self.start).map(|ticks| ticks.checked_div(self.period).unwrap_or(0)) else {
             return (self.first, false);
         };
         let count = u32::from(self.last.saturating_sub(self.first)).saturating_add(1);
         let step = if self.once { steps.min(count.saturating_sub(1)) } else { steps.checked_rem(count).unwrap_or(0) };
-        let frame = self.first.saturating_add(u8::try_from(step).unwrap_or(0));
+        let frame = self.first.saturating_add(u16::try_from(step).unwrap_or(0));
         (frame, self.once && frame == self.last)
     }
 }
@@ -290,7 +290,7 @@ mod tests {
             "0 look 1 4",
             "0 order 1 4 0",
             "0 order 1 keep 128",
-            "0 frame 1 256",
+            "0 frame 1 65536",
             "0 cycle 1 3 2 6",
             "0 cycle 1 0 3 0",
             "0 cycle 1 0 3 65536",
@@ -327,12 +327,16 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_is_one_byte() {
-        // ANIM-6's frame number is the byte the animation state holds.
+    fn a_frame_is_two_bytes() {
+        // ANIM-6's frame number is the two bytes the animation state holds
+        // (DEC-8346 item 1).
         let frame = |line: &str| parse(line).map(|script| script[0].operation);
-        assert_eq!(frame("0 frame 1 255"), Ok(Operation::Frame(255)));
-        assert_eq!(frame("0 cycle 1 16 255 6"), Ok(Operation::Cycle { first: 16, last: 255, period: 6, once: false }));
-        assert!(frame("0 frame 1 256").is_err());
+        assert_eq!(frame("0 frame 1 65535"), Ok(Operation::Frame(65_535)));
+        assert_eq!(
+            frame("0 cycle 1 256 65535 6"),
+            Ok(Operation::Cycle { first: 256, last: 65_535, period: 6, once: false })
+        );
+        assert!(frame("0 frame 1 65536").is_err());
     }
 
     #[test]
@@ -340,11 +344,11 @@ mod tests {
         // ANIM-14: first + ((t - s) / p) mod c, and with once
         // min(first + (t - s) / p, last), ending when last is reached.
         let cycle = Cycle { first: 2, last: 4, period: 3, once: false, start: 10 };
-        let frames: Vec<u8> = [9, 10, 12, 13, 16, 18, 19, 22].iter().map(|tick| cycle.frame(*tick).0).collect();
+        let frames: Vec<u16> = [9, 10, 12, 13, 16, 18, 19, 22].iter().map(|tick| cycle.frame(*tick).0).collect();
         assert_eq!(frames, [2, 2, 2, 3, 4, 4, 2, 3]);
         assert!(!cycle.frame(16).1);
         let once = Cycle { once: true, ..cycle };
-        let frames: Vec<(u8, bool)> = [10, 13, 15, 16, 400].iter().map(|tick| once.frame(*tick)).collect();
+        let frames: Vec<(u16, bool)> = [10, 13, 15, 16, 400].iter().map(|tick| once.frame(*tick)).collect();
         assert_eq!(frames, [(2, false), (3, false), (3, false), (4, true), (4, true)]);
     }
 

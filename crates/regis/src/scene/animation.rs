@@ -77,10 +77,10 @@ pub struct AnimationState {
     /// The order within the layer, or within the parent, in place of the
     /// depth attribute `L`; `None` for the drawing's own.
     pub order: Option<i8>,
-    /// The frame in force, 0 to 255: which entry of the drawing's frame
-    /// list `F(...)` is painted in its place. An entry beyond the list is
-    /// its last; a drawing with no frame list ignores it.
-    pub frame: u8,
+    /// The frame in force, 0 to 65,535 (DEC-8346 item 1): which entry of
+    /// the drawing's frame list `F(...)` is painted in its place. An entry
+    /// beyond the list is its last; a drawing with no frame list ignores it.
+    pub frame: u16,
     /// The forced look.
     pub look: ForcedLook,
 }

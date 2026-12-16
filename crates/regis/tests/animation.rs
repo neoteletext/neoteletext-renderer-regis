@@ -95,10 +95,12 @@ fn a_malformed_attribute_fails_the_batch_with_code_7() {
 
 #[test]
 fn a_frame_list_holds_as_many_entries_as_a_frame_number_can_name() {
-    // The frame in force is one byte (ANIM-6), so a list of 256 entries is
-    // the longest whose every entry can be named; one more is malformed.
-    let list = |length: u16| (2..2 + length).map(|number| number.to_string()).collect::<Vec<_>>().join(",");
-    let longest = u16::try_from(MAX_FRAME_ENTRIES).unwrap();
+    // The frame in force is two bytes (ANIM-6, DEC-8346 item 1), so a list
+    // of 65,536 entries is the longest whose every entry can be named; one
+    // more is malformed.
+    // A list may name a drawing more than once: entries of drawings 2 to 1,001.
+    let list = |length: usize| (0..length).map(|entry| (2 + entry % 1_000).to_string()).collect::<Vec<_>>().join(",");
+    let longest = MAX_FRAME_ENTRIES;
     let (_, _, events) = fed(&format!("D(S1(F({})),C)", list(longest)));
     assert_eq!(events, [Event::Committed(1)]);
     let (_, _, events) = fed(&format!("D(S1(F({}));D(C)", list(longest + 1)));
@@ -125,6 +127,26 @@ fn a_frame_past_the_sixteenth_is_painted_in_the_drawings_place() {
     // A frame beyond the list is its last.
     assert!(terminal.set_animation(1, AnimationState { frame: 200, ..NONE }));
     assert_eq!(pixel(&composed(&mut terminal, &screen), 110, 110), 21 % 14 + 1);
+}
+
+#[test]
+fn a_frame_past_the_256th_is_painted_in_the_drawings_place() {
+    // DEC-8346 item 5 (REQ-6530): the frame in force is two bytes, so a frame list of 300 hidden
+    // drawings is taken and frame 299 paints the 300th, a square of its own colour.
+    let mut stream = String::new();
+    for number in 2..=301_u16 {
+        let colour = number % 14 + 1;
+        write!(stream, "D(B{number}){}D(E)", square(u8::try_from(colour).unwrap())).unwrap();
+    }
+    let hidden: Vec<String> = (2..=301).map(|number| format!("S{number}(V0)")).collect();
+    let frames: Vec<String> = (2..=301).map(|number: u16| number.to_string()).collect();
+    write!(stream, "D({},S1(X100,Y100,F({})),C)", hidden.join(","), frames.join(",")).unwrap();
+    let (mut terminal, screen, events) = fed(&stream);
+    assert_eq!(events, [Event::Committed(1)]);
+    assert!(terminal.set_animation(1, AnimationState { frame: 299, ..NONE }));
+    assert_eq!(pixel(&composed(&mut terminal, &screen), 110, 110), 8, "301 % 14 + 1");
+    assert!(terminal.set_animation(1, AnimationState { frame: 255, ..NONE }));
+    assert_eq!(pixel(&composed(&mut terminal, &screen), 110, 110), 6, "the 256th, 257 % 14 + 1");
 }
 
 #[test]
@@ -464,7 +486,7 @@ fn whole_state(random: &mut Random) -> AnimationState {
         position: (random.below(2) == 0).then(|| (random.signed(400) + 300, random.signed(300) + 200)),
         layer: (random.below(3) == 0).then(|| u8::try_from(random.below(4)).unwrap()),
         order: (random.below(3) == 0).then(|| i8::try_from(random.signed(100)).unwrap()),
-        frame: u8::try_from(random.below(6)).unwrap(),
+        frame: u16::try_from(random.below(6)).unwrap(),
         look: ForcedLook::from_code(u8::try_from(random.below(4)).unwrap()).unwrap(),
     }
 }

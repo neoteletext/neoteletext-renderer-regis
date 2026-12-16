@@ -59,7 +59,7 @@ impl Bytes<'_> {
             position: (parts & 4 != 0).then_some(position),
             layer: (parts & 8 != 0).then_some(self.next()),
             order: (parts & 16 != 0).then_some(self.next().cast_signed()),
-            frame: self.next(),
+            frame: u16::from(self.next()),
             look: ForcedLook::from_code(parts >> 6).unwrap_or_default(),
         }
     }
