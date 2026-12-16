@@ -553,22 +553,23 @@ fn empty_drawings(last: u16) -> String {
 }
 
 #[test]
-fn thirty_three_distinct_numbers_are_refused_with_the_old_set_kept_and_duplicates_count_once() {
-    assert_eq!(MAX_WATCHED_PAINTINGS, 32);
+fn one_number_past_the_most_watched_is_refused_with_the_old_set_kept_and_duplicates_count_once() {
+    let most = u16::try_from(MAX_WATCHED_PAINTINGS).unwrap();
+    let outside = most + 8;
     let (mut terminal, mut screen) = with_default(0);
-    assert!(terminal.watch_painted(&[40]));
-    let thirty_three: Vec<u16> = (1..=33).collect();
-    assert!(!terminal.watch_painted(&thirty_three));
-    // With the duplicates, 32 distinct numbers in 96 entries.
-    let mut duplicated: Vec<u16> = (1..=32).chain((1..=32).rev()).chain(1..=32).collect();
-    duplicated.push(33);
-    assert!(!terminal.watch_painted(&duplicated), "33 distinct numbers among duplicates were accepted");
-    let _ = feed(&mut terminal, &mut screen, &empty_drawings(40));
-    assert_eq!(terminal.take_painted(), [40], "the refused set took the place of the old one");
+    assert!(terminal.watch_painted(&[outside]));
+    let one_too_many: Vec<u16> = (1..=most + 1).collect();
+    assert!(!terminal.watch_painted(&one_too_many));
+    // With the duplicates, the most distinct numbers in three times as many entries.
+    let mut duplicated: Vec<u16> = (1..=most).chain((1..=most).rev()).chain(1..=most).collect();
+    duplicated.push(most + 1);
+    assert!(!terminal.watch_painted(&duplicated), "one number too many among duplicates was accepted");
+    let _ = feed(&mut terminal, &mut screen, &empty_drawings(outside));
+    assert_eq!(terminal.take_painted(), [outside], "the refused set took the place of the old one");
     duplicated.pop();
     assert!(terminal.watch_painted(&duplicated));
-    let _ = feed(&mut terminal, &mut screen, &format!("D(K40,C){}", empty_drawings(40)));
-    let expected: Vec<u16> = (1..=32).collect();
+    let _ = feed(&mut terminal, &mut screen, &format!("D(K{outside},C){}", empty_drawings(outside)));
+    let expected: Vec<u16> = (1..=most).collect();
     assert_eq!(terminal.take_painted(), expected);
 }
 
@@ -638,7 +639,7 @@ fn watching_drawing_0_and_numbers_that_do_not_exist_is_harmless() {
 }
 
 #[test]
-fn a_terminal_watching_32_drawings_holds_no_more_than_the_bound_and_watching_none_holds_nothing_for_them() {
+fn a_terminal_watching_the_most_drawings_holds_no_more_than_the_bound_and_watching_none_holds_nothing_for_them() {
     let (mut terminal, mut screen) = with_default(1);
     // The heaviest state of `memory.rs`, every drawing rated by the
     // default so that each has painting state, and 64 animation states.
@@ -656,7 +657,7 @@ fn a_terminal_watching_32_drawings_holds_no_more_than_the_bound_and_watching_non
         assert!(terminal.set_animation(number, AnimationState { position: Some((1, 1)), ..NONE }));
     }
     let unwatched = terminal.held_bytes();
-    let watched: Vec<u16> = (1..=32).collect();
+    let watched: Vec<u16> = (1..=u16::try_from(MAX_WATCHED_PAINTINGS).unwrap()).collect();
     assert!(terminal.watch_painted(&watched));
     let held = terminal.held_bytes();
     assert!(held > unwatched, "the watched drawings are not counted");

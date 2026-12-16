@@ -66,7 +66,7 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | Paint rate (`MAX_PAINT_RATE`) | 32,767, each unit 1,200 work units a second, 100 points of line (`PAINT_RATE_UNIT`) | A greater rate is malformed: the commit fails with code 7 |
 | A drawing's label, `U`, and a picture's title, `D(T'...')` | 1,024 bytes each, plain text: the string bound `MAX_STRING_BYTES` (64 before 4 December 2026, DEC-7745), held at its length against the records cap | Longer, or holding a backspace, tab, line feed or carriage return: malformed, the commit fails with code 7 |
 | Default paint rate (`Terminal::set_default_paint_rate`) | 0 for none, else 1 to 32,767 (`MAX_PAINT_RATE`) | A greater rate is taken as 32,767 |
-| Drawings watched for their painting finishing (`MAX_WATCHED_PAINTINGS`) | 32 | The list is refused whole and the watched drawings stay as they were |
+| Drawings watched for their painting finishing (`MAX_WATCHED_PAINTINGS`) | 1,024 (32 before 16 December 2026, DEC-8338) | The list is refused whole and the watched drawings stay as they were |
 | Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 262,144 | Pacing ends: everything held and pushed is fed at once |
 | Drawings holding animation state | Any committed drawing, each state charged `ANIMATED_ENTRY_BYTES` (104 bytes on a 64-bit target) in `held_bytes()` and `MAX_HELD_BYTES` (the count of 64 was removed on 4 December 2026, DEC-7745) | — |
 | Drawings cycling their frames | Any; the receiver paces the repainting by its repaint budget (the count of 16 was removed on 4 December 2026, DEC-7745) | A frame whose turn passes unpainted is skipped (ANIM-16) |

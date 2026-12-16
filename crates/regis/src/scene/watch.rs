@@ -9,6 +9,7 @@
 //! are reported, so that a scene of thousands of drawings cannot flood
 //! the receiver with reports nobody asked for.
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 use super::Scene;
@@ -69,10 +70,12 @@ impl Scene {
     /// The watched drawings as they stand, in order of number, before a
     /// commit or a change of the default rate.
     pub(super) fn watched_standing(&self) -> Vec<Rated> {
-        let standing = |(number, _): &(u16, Watch)| {
-            Some(self.standing(*number, self.committed.get(*number)?, self.shown_up_the_chain(*number)))
+        let mut chains = Chains::default();
+        let mut standing = |(number, _): &(u16, Watch)| {
+            let drawing = self.committed.get(*number)?;
+            Some(self.standing(*number, drawing, chains.of(self, *number).shown))
         };
-        self.watched.iter().filter_map(standing).collect()
+        self.watched.iter().filter_map(&mut standing).collect()
     }
 
     /// After a commit or a change of the default rate: a watched drawing
@@ -83,10 +86,11 @@ impl Scene {
     /// is reported in the same call (REQ-7026).
     pub(super) fn open_changed(&mut self, before: &[Rated]) {
         let mut watched = core::mem::take(&mut self.watched);
+        let mut chains = Chains::default();
         for (number, watch) in &mut watched {
             match self.committed.get(*number) {
                 None => watch.open = false,
-                Some(drawing) if self.starts_since(before, *number, drawing, self.shown_up_the_chain(*number)) => {
+                Some(drawing) if self.starts_since(before, *number, drawing, chains.of(self, *number).shown) => {
                     watch.open = true;
                 }
                 Some(_) => {}
@@ -98,8 +102,9 @@ impl Scene {
     /// The watched drawings that are not shown, with every drawing up
     /// their parent chain, before a change of the animation state.
     pub(super) fn watched_hidden(&self) -> Vec<u16> {
+        let mut chains = Chains::default();
         let watched = self.watched.iter().map(|(number, _)| *number);
-        watched.filter(|number| !self.shown_up_the_chain(*number)).collect()
+        watched.filter(|number| !chains.of(self, *number).shown).collect()
     }
 
     /// After a change of the animation state: each watched drawing it
@@ -107,10 +112,10 @@ impl Scene {
     /// opened, as its painting starts then (ANIM-15); and every episode
     /// whose drawing is now whole is closed.
     pub(super) fn open_shown(&mut self, hidden_before: &[u16]) {
-        for number in hidden_before {
-            if self.shown_up_the_chain(*number)
-                && let Some(watch) = find(&mut self.watched, *number)
-            {
+        let mut chains = Chains::default();
+        let shown: Vec<u16> = hidden_before.iter().copied().filter(|number| chains.of(self, *number).shown).collect();
+        for number in shown {
+            if let Some(watch) = find(&mut self.watched, number) {
                 watch.open = true;
             }
         }
@@ -125,40 +130,108 @@ impl Scene {
             return;
         }
         let mut watched = core::mem::take(&mut self.watched);
+        let mut chains = Chains::default();
         for (number, watch) in &mut watched {
-            if watch.open && self.whole(*number) {
+            if watch.open && chains.of(self, *number).whole() {
                 *watch = Watch { open: false, finished: true };
             }
         }
         self.watched = watched;
     }
+}
 
-    /// Whether a drawing is whole: it exists, it is shown with every
-    /// drawing up its parent chain (the animation state counted), and
-    /// neither it nor a drawing above it is being painted gradually or is
-    /// about to be. A drawing noted as starting takes with it every
-    /// drawing below that has a rate in force (DEC-6382 item 3), so one
-    /// found up the chain counts only when a rate in force lies between
-    /// it and this drawing, either end included.
-    fn whole(&self, number: u16) -> bool {
+/// What a drawing's chain of parents, from it to the top, says of it.
+#[derive(Clone, Copy, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "four separate facts of a chain, each found from its parent's, not states of one thing"
+)]
+struct Chain {
+    /// It is shown with every drawing up its parent chain (the animation
+    /// state counted).
+    shown: bool,
+    /// It or a drawing above it is missing, not shown, or being painted
+    /// gradually.
+    blocked: bool,
+    /// It or a drawing above it is about to be painted.
+    starting: bool,
+    /// A drawing on the chain is about to be painted with a rate in force
+    /// at it or between it and this drawing: a drawing noted as starting
+    /// takes with it every drawing below that has a rate in force
+    /// (DEC-6382 item 3).
+    rated_starting: bool,
+}
+
+impl Chain {
+    /// Above the top drawing: nothing holds it back.
+    const TOP: Self = Self { shown: true, blocked: false, starting: false, rated_starting: false };
+    /// A missing drawing, or a chain longer than the commit accepts (a
+    /// fault there): not shown and never whole.
+    const BROKEN: Self = Self { shown: false, blocked: true, starting: false, rated_starting: false };
+
+    /// Whether the drawing is whole: shown with every drawing up its
+    /// parent chain, and neither it nor a drawing above it being painted
+    /// gradually or about to be (in the sense of `rated_starting`).
+    const fn whole(self) -> bool {
+        !self.blocked && !self.rated_starting
+    }
+}
+
+/// The chains found during one pass over the watched drawings, kept so
+/// that drawings with parents in common walk them once: a pass costs a
+/// step for each drawing on any of their chains, where a walk up each
+/// watched drawing's own chain cost a step for each level of each. At the
+/// bottom of a chain of 999 parents that was 26.7 microseconds a watched
+/// drawing at every tick on foundintelquiet4060 (the limits audit's R-3,
+/// `tests/watch_cost.rs`), 27 milliseconds a tick for 1,024; shared, 0.246
+/// milliseconds for 1,024. Held only for the pass, at most an entry for
+/// each committed drawing.
+#[derive(Default)]
+struct Chains(BTreeMap<u16, Chain>);
+
+impl Chains {
+    /// What the chain of drawing `number` says of it, walking up only to
+    /// the first drawing already found.
+    fn of(&mut self, scene: &Scene, number: u16) -> Chain {
+        let mut path = Vec::new();
         let mut at = number;
-        let mut rated = false;
-        // The commit bounded the chain; a longer one is a fault there.
-        for _ in 0..=MAX_DRAWING_DEPTH {
-            let Some(drawing) = self.committed.get(at) else { return false };
-            let shown = self.animation.get(&at).and_then(|state| state.shown).unwrap_or(drawing.visible);
-            if !shown || self.painting.contains_key(&at) {
-                return false;
+        let mut above = Chain::TOP;
+        loop {
+            if let Some(known) = self.0.get(&at) {
+                above = *known;
+                break;
             }
-            rated |= drawing.rate_in_force(self.default_rate) != 0;
-            if rated && self.starting.contains(&at) {
-                return false;
+            // The commit bounded the chain; a longer one is a fault there.
+            if path.len() > MAX_DRAWING_DEPTH {
+                above = Chain::BROKEN;
+                break;
             }
+            let Some(drawing) = scene.committed.get(at) else {
+                above = Chain::BROKEN;
+                break;
+            };
+            path.push(at);
             if drawing.parent == 0 {
-                return true;
+                break;
             }
             at = drawing.parent;
         }
-        false
+        for at in path.into_iter().rev() {
+            let Some(drawing) = scene.committed.get(at) else { continue };
+            let shown = scene.animation.get(&at).and_then(|state| state.shown).unwrap_or(drawing.visible);
+            let starting = scene.starting.contains(&at) || above.starting;
+            above = Chain {
+                shown: shown && above.shown,
+                blocked: !shown || scene.painting.contains_key(&at) || above.blocked,
+                starting,
+                rated_starting: if drawing.rate_in_force(scene.default_rate) != 0 {
+                    starting
+                } else {
+                    above.rated_starting
+                },
+            };
+            self.0.insert(at, above);
+        }
+        above
     }
 }

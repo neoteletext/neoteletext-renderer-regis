@@ -454,10 +454,21 @@ pub const MAX_PAINT_RATE: u16 = 32_767;
 /// its "painted" triggers, the engine's `MAX_PAINT_WATCHED`, which a
 /// caller linking both asserts equal. Reports are of watched drawings
 /// alone, so their number in any one call is bounded by this.
-/// REQ-7743 item 2: the list's memory (`MOST_WATCHED_BYTES`) and the
-/// reports of one call. Kept by the clean-up's classification (Part E row
-/// 45) as the engine's figure; not measured.
-pub const MAX_WATCHED_PAINTINGS: usize = 32;
+/// REQ-7743 item 2: the list's memory (`MOST_WATCHED_BYTES`, 4 bytes a
+/// drawing), the reports of one call, and the time of finding at each
+/// tick whether each watched drawing has become whole. 32 before 16
+/// December 2026, the engine's figure, never measured; raised under
+/// DEC-8338 (the limits audit's R-3) from the measurement of
+/// `tests/watch_cost.rs`, at its worst (every watched drawing at the
+/// bottom of a chain of 999 parents whose top is being painted): a walk
+/// up each watched drawing's chain cost 26.7 microseconds a drawing a
+/// tick on foundintelquiet4060, 0.85 milliseconds for 32 and 27 for
+/// 1,024; since the walks share what they find (`scene/watch.rs`),
+/// 0.246 milliseconds a tick for 1,024 (240 nanoseconds each, against 69
+/// nanoseconds a tick with nothing watched), 0.098 for 32, about 0.42 on
+/// oldvga at the scrolls' ratio of the two machines (1.83 nanoseconds a
+/// pixel against 3.1): 2.5 % of a tick of 1/60 second.
+pub const MAX_WATCHED_PAINTINGS: usize = 1024;
 /// Bytes of a stream a [`Replay`](crate::Replay) holds while it feeds
 /// them at a pace (DEC-7031 items 1 to 3): 256 KiB, the figure the NAPLPS
 /// renderer holds for a stream that is waiting, which a receiver linking
