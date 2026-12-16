@@ -127,6 +127,28 @@ pub const WORK_PER_BYTE: u64 = 346;
 /// 54 of them from those collections, and of the real pages 811 and 824;
 /// at this, none does.
 pub const WORK_CAP: u64 = 50_000_000;
+/// The work units a receiver may grant a stream's drawing outside numbered
+/// drawings for each second of its clock, beside what the stream's bytes
+/// earn ([`Terminal::grant_work`](crate::Terminal::grant_work); the limits
+/// audit's R-1, DEC-8338, 16 December 2026). Without it a page's script
+/// that scrolls its picture at every tick stops drawing after 33 scrolls,
+/// about half a second: a scroll moves every pixel of the page, 518,400 ×
+/// [`SCROLL_PIXEL_COST`] = 1,555,200 units, and its 8 bytes earn 2,768
+/// (`tests/granted_work.rs`).
+/// REQ-7743 item 2: the processor time a stream may ask for by time, a
+/// quarter of one of oldvga's cores (a unit being about a nanosecond
+/// there), the share a channel's scripts are given for the NAPLPS drawing
+/// they cause (the browser's `NAPLPS_DRAWING_WORK_PER_SECOND`). A page
+/// scrolling at every tick, 60 a second, asks for 93,312,000 units a
+/// second, 37 % of this: 0.947 milliseconds a scroll on
+/// foundintelquiet4060 (`tests/work_calibration.rs`, release build, 16
+/// December 2026; 1.83 nanoseconds a pixel there against oldvga's 3.1),
+/// about 57 milliseconds a second there and 96 on oldvga. What the
+/// allowance holds stays at most [`WORK_CAP`].
+pub const GRANTED_WORK_PER_SECOND: u64 = 250_000_000;
+const _: () = assert!(GRANTED_WORK_PER_SECOND >= 2 * TICKS_PER_SECOND * SCROLL_PIXEL_COST * PAGE_PIXELS);
+/// The pixels of the page, for the assertion above.
+const PAGE_PIXELS: u64 = crate::SCREEN_WIDTH as u64 * crate::SCREEN_HEIGHT as u64;
 
 /// The steps of painting (one drawing's contents replayed at one place) a
 /// picture keeps so that the next repaint can be partial; a scene of more

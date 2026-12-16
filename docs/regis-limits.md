@@ -32,7 +32,7 @@ Constants in `crates/regis/src/limits.rs`.
 | Character cell side | 2,560 pixels |
 | Pattern multiplier | 16 |
 | Curve pieces between points | One for each 6 pixels of the span, at least 4; each paid 56 work units from the drawing allowance before it is drawn (DEC-7745; weight measured 14 December 2026, TODO-8205) |
-| Drawing allowance | 346 work units earned per byte received, 50,000,000 held; a work unit is about a nanosecond of drawing on oldvga, so at most about 50 ms of drawing at once (TODO-8205, DEC-8220) |
+| Drawing allowance | 346 work units earned per byte received, and up to 250,000,000 a second a receiver may grant by time (`GRANTED_WORK_PER_SECOND`, `Terminal::grant_work`, DEC-8338), 50,000,000 held; a work unit is about a nanosecond of drawing on oldvga, so at most about 50 ms of drawing at once (TODO-8205, DEC-8220) |
 | Font file | 1 MB |
 | Reply to the host | 4,096 bytes |
 | Events returned per feed | 1,024 |

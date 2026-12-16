@@ -133,6 +133,26 @@ impl Terminal {
         self.base.machine.work.spent()
     }
 
+    /// Grants the stream's drawing outside numbered drawings `units` of
+    /// work for time passed, beside the [`WORK_PER_BYTE`] each byte earns:
+    /// for a receiver that lets a stream draw by time as well as by its
+    /// bytes, such as a page's script that scrolls a trace at every tick,
+    /// which asks for far more than its few bytes earn (the limits audit's
+    /// R-1, DEC-8338). The receiver grants at most
+    /// [`GRANTED_WORK_PER_SECOND`] for each second of its clock. What the
+    /// allowance holds stays at most [`WORK_CAP`], so a burst is bounded
+    /// as before; over any `t` seconds the stream's drawing then costs at
+    /// most `WORK_CAP` + `WORK_PER_BYTE` × its bytes + `t` ×
+    /// `GRANTED_WORK_PER_SECOND` work units. A stream that reached the
+    /// limit draws again once granted enough.
+    ///
+    /// [`WORK_PER_BYTE`]: crate::limits::WORK_PER_BYTE
+    /// [`WORK_CAP`]: crate::limits::WORK_CAP
+    /// [`GRANTED_WORK_PER_SECOND`]: crate::limits::GRANTED_WORK_PER_SECOND
+    pub fn grant_work(&mut self, units: u64) {
+        self.base.machine.work.grant(units);
+    }
+
     /// The memory this terminal holds, in bytes, at most: its own
     /// structure, the numbered drawings of the committed and the staged
     /// scene with their contents, a definition being received, the

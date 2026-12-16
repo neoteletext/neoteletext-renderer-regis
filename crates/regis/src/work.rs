@@ -2,7 +2,9 @@
 //!
 //! A two-byte command can ask for hundreds of thousands of pixels. Every
 //! pixel the rasteriser visits is paid for from an allowance that grows with
-//! the bytes fed, so total work is linear in input size.
+//! the bytes fed, so total work is linear in input size, and, when the
+//! receiver grants it ([`Terminal::grant_work`](crate::Terminal::grant_work)),
+//! with the time passed.
 
 use crate::limits::{REPAINT_WORK_HELD, REPAINT_WORK_PER_SECOND, WORK_CAP, WORK_PER_BYTE};
 
@@ -52,6 +54,13 @@ impl Work {
     pub(crate) fn earn(&mut self, bytes: usize) {
         let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
         self.left = self.left.saturating_add(bytes.saturating_mul(WORK_PER_BYTE)).min(WORK_CAP);
+    }
+
+    /// Credits the allowance with `units` a receiver grants it for time
+    /// passed (the limits audit's R-1, DEC-8338): held no higher than
+    /// [`WORK_CAP`], as what bytes earn is, and never lowered.
+    pub(crate) fn grant(&mut self, units: u64) {
+        self.left = self.left.max(self.left.saturating_add(units).min(WORK_CAP));
     }
 
     /// Pays for `units` of work; false (and nothing paid) if they cannot be afforded.
