@@ -103,7 +103,8 @@ fn a_label_or_a_frame_list_is_charged_once_given_and_at_its_length() {
     let mut validator = Validator::new();
     assert_eq!(feed(&mut validator, "D(S1(F(2)),C)"), [Event::Committed(1)]);
     let short = validator.held_bytes();
-    let list: Vec<String> = (2..2 + MAX_FRAME_ENTRIES).map(|number| number.to_string()).collect();
+    // A frame list may name a drawing more than once: 65,536 entries of drawings 2 to 1,001.
+    let list: Vec<String> = (0..MAX_FRAME_ENTRIES).map(|entry| (2 + entry % 1_000).to_string()).collect();
     assert_eq!(feed(&mut validator, &format!("D(S1(F({})),C)", list.join(","))), [Event::Committed(2)]);
     let long = validator.held_bytes();
     assert!(long >= short + 2 * (MAX_FRAME_ENTRIES - 1) * size_of::<u16>(), "{long} against {short}");

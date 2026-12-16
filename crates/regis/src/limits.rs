@@ -400,13 +400,16 @@ pub const LAYERS: u8 = 4;
 /// REQ-7743 item 4: ANIM-10.
 pub const DEFAULT_LAYER: u8 = 1;
 /// The entries a drawing's frame list, `F(...)`, may hold: as many as an
-/// animation state's frame number can name. The frame number is one byte
-/// ([`AnimationState::frame`](crate::AnimationState::frame), the `u8` the
-/// engine's rule-table `MAX_FRAME` is widened to by TODO-7749; ANIM-6), so
-/// an entry past the 256th could never be painted (REQ-7743 item 4: the
-/// format's one-byte frame number). The list's memory is charged at its
-/// length against [`MAX_DRAWING_RECORD_BYTES`] (REQ-7743 item 2).
-pub const MAX_FRAME_ENTRIES: usize = u8::MAX as usize + 1;
+/// animation state's frame number can name, 65,536. The frame number is
+/// two bytes ([`AnimationState::frame`](crate::AnimationState::frame), the
+/// `u16` of the engine's ANIMATE operations and its rule-table `MAX_FRAME`,
+/// DEC-8346 items 1 and 5; it was one byte, 256 entries, TODO-7749), so an
+/// entry past the 65,536th could never be painted (REQ-7743 item 4: the
+/// format's frame number). The list's memory is charged at its length
+/// against [`MAX_DRAWING_RECORD_BYTES`] (REQ-7743 item 2), so this count
+/// costs nothing of its own; a list being read holds at most 131,072
+/// bytes, part of [`INTERPRETER_HEAP_BYTES`].
+pub const MAX_FRAME_ENTRIES: usize = u16::MAX as usize + 1;
 /// The ticks of the presentation clock in a second (ANIM-1); also the
 /// ticks of a v1 time delay (manual chapter 2, "Time Delay").
 /// REQ-7743 item 4: ANIM-1, and the manual's ticks (chapter 2).

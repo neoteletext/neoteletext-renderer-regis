@@ -114,7 +114,7 @@ fn animation(random: &mut Random) -> AnimationState {
         }),
         layer: (random.below(3) == 0).then(|| small(random, 4)),
         order: (random.below(3) == 0).then(|| i8::try_from(random.below(5)).unwrap()),
-        frame: small(random, 3),
+        frame: u16::from(small(random, 3)),
         look: ForcedLook::from_code(small(random, 4)).unwrap(),
     }
 }

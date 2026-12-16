@@ -49,7 +49,7 @@ impl Frames {
 
 /// The entry of a frame list a frame number names: an entry beyond the
 /// list is its last (ANIM-10). `None` without a list.
-pub(crate) fn frame_entry(entries: &[u16], frame: u8) -> Option<u16> {
+pub(crate) fn frame_entry(entries: &[u16], frame: u16) -> Option<u16> {
     entries.get(usize::from(frame)).or(entries.last()).copied()
 }
 
