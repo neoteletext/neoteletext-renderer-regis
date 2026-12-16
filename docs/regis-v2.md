@@ -279,7 +279,7 @@ A page may state a line speed at which its picture is painted, as if its bytes w
 
 - **A run** begins when bytes are pushed (`Replay::push`) while none are held. After `n` ticks of a run (`Replay::advance`), `n` × bytes ÷ ticks bytes of it have been fed, rounded down and counted from the total of the run's ticks so that nothing is lost to rounding, or all there were. Bytes pushed during a run join its end.
 - **Credit is not saved.** When the last held byte is fed the run is over and what the pace had left unspent is forgotten: bytes pushed later begin a new run and wait their full time, as bytes arriving on an idle line do.
-- **The hold is bounded** at 262,144 bytes (`MAX_REPLAY_HELD_BYTES`). A push that would hold more ends the pacing: the pace is set to none and everything held and pushed is fed at once.
+- **The hold is bounded** at 8,388,608 bytes (`MAX_REPLAY_HELD_BYTES`; 262,144 before 16 December 2026, DEC-8338). A push that would hold more ends the pacing: the pace is set to none and everything held and pushed is fed at once.
 - **No pace**, as at first, feeds every push at once, exactly as feeding the terminal directly. Setting the pace to none during a run feeds what is held at the next push or advance. A pace part given as 0 is taken as 1.
 - **The whole stream is paced**, ReGIS v2 operations with the rest: a numbered drawing appears when its commit has arrived, and is then painted at its rate in force.
 - **What does not change:** the terminal takes its bytes in pieces of any size, so the picture at each tick is the picture of the bytes fed so far, and the picture at the end is the picture of the stream fed at once.

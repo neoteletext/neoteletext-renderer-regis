@@ -82,8 +82,10 @@ fn macrograph_contents_are_reported_only_when_allowed() {
 
 #[test]
 fn macrograph_storage_is_reported_as_free_and_total() {
-    assert_eq!(draw("R(M(=))").replies(), ["\"16384,16384\"\r"]);
-    assert_eq!(draw("@:A12345@;R(M(=))").replies(), ["\"16379,16384\"\r"]);
+    // The manual's form (chapter 9): free bytes, then the storage in all,
+    // `MAX_MACROGRAPH_BYTES`.
+    assert_eq!(draw("R(M(=))").replies(), ["\"1048576,1048576\"\r"]);
+    assert_eq!(draw("@:A12345@;R(M(=))").replies(), ["\"1048571,1048576\"\r"]);
 }
 
 #[test]

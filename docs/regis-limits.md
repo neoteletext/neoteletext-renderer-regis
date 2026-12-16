@@ -24,11 +24,12 @@ Constants in `crates/regis/src/limits.rs`.
 
 | Limit | Value |
 |---|---|
-| Macrographs | 26, each up to 16,384 bytes, nested 16 deep |
+| Macrographs | 26, 1,048,576 bytes in all (16,384 before 16 December 2026, DEC-8338), nested 16 deep |
 | Quoted string | 1,024 bytes |
 | Polygon fill | 4,096 corners |
 | Parenthesis nesting | 32 |
-| Position stack, text stack | 16 each |
+| Position stack | 16 (the manual's) |
+| Text stack (`T(B)`) | 1,024 (16 before 16 December 2026, DEC-8338; the manual gives no depth) |
 | Character cell side | 2,560 pixels |
 | Pattern multiplier | 16 |
 | Curve pieces between points | One for each 6 pixels of the span, at least 4; each paid 56 work units from the drawing allowance before it is drawn (DEC-7745; weight measured 14 December 2026, TODO-8205) |
@@ -46,7 +47,7 @@ Constants in `crates/regis/src/limits.rs`.
 | Drawing numbers | 1 to 65,535 |
 | All drawings' contents together | 4 MB |
 | All drawings' records together (`MAX_DRAWING_RECORD_BYTES`), each charged `DRAWING_RECORD_BYTES` (281 bytes on a 64-bit target), 64 more once it has a label or a frame list (`DRAWING_EXTRAS_BYTES`), and a frame list's entries and a label's bytes at their length | 4 MB, about 15,000 drawings at once (`MOST_DRAWINGS_HELD`); past it the commit fails with code 8 |
-| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 24,263,764 bytes on a 64-bit target (22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
+| What a terminal or validator holds (`MAX_HELD_BYTES`), besides the font and provided sets its caller gives; each reports its own figure with `held_bytes()` | 33,750,996 bytes on a 64-bit target (24,263,764 before 16 December 2026, when the macrographs grew to 1 MiB and the text stack to 1,024, DEC-8338; 22,751,666 before 4 December 2026, when every drawing became able to hold animation state) |
 | Bytes waiting for one commit | 8 MB |
 | Nesting through parents, sources, looks and frames | 1,000, from the stack painting may take (16 before 5 December 2026; REQ-7743) |
 | Work of one repaint | 150,000,000 units, about 150 ms on oldvga (TODO-8205) |
@@ -67,7 +68,7 @@ Added on 18 November 2026 with the renderer's animation (REQ-6530; neoteletext-c
 | A drawing's label, `U`, and a picture's title, `D(T'...')` | 1,024 bytes each, plain text: the string bound `MAX_STRING_BYTES` (64 before 4 December 2026, DEC-7745), held at its length against the records cap | Longer, or holding a backspace, tab, line feed or carriage return: malformed, the commit fails with code 7 |
 | Default paint rate (`Terminal::set_default_paint_rate`) | 0 for none, else 1 to 32,767 (`MAX_PAINT_RATE`) | A greater rate is taken as 32,767 |
 | Drawings watched for their painting finishing (`MAX_WATCHED_PAINTINGS`) | 1,024 (32 before 16 December 2026, DEC-8338) | The list is refused whole and the watched drawings stay as they were |
-| Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 262,144 | Pacing ends: everything held and pushed is fed at once |
+| Bytes a replay holds while it feeds them at a pace (`MAX_REPLAY_HELD_BYTES`) | 8,388,608 (262,144 before 16 December 2026, DEC-8338) | Pacing ends: everything held and pushed is fed at once |
 | Drawings holding animation state | Any committed drawing, each state charged `ANIMATED_ENTRY_BYTES` (104 bytes on a 64-bit target) in `held_bytes()` and `MAX_HELD_BYTES` (the count of 64 was removed on 4 December 2026, DEC-7745) | — |
 | Drawings cycling their frames | Any; the receiver paces the repainting by its repaint budget (the count of 16 was removed on 4 December 2026, DEC-7745) | A frame whose turn passes unpainted is skipped (ANIM-16) |
 | Showing a drawing the stream hid | The scene must still cost no more than 150,000,000 units to repaint | The shown part of the state is refused |

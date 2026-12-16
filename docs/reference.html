@@ -163,7 +163,7 @@ nav { font-size: 0.95rem; color: var(--muted); }
 <tr><td><code>T(D a)</code></td><td>Tilt, to the nearest 45 degrees. The first in a group of options turns the string and its characters; a second in the same group turns the characters only.</td></tr>
 <tr><td><code>T(I a)</code></td><td>Italic: 0, ±22 or ±45 degrees as in the manual's table; positive leans the top left.</td></tr>
 <tr><td><code>T&lt;pv&gt;</code></td><td>Move half a display cell in that direction, relative to the string&#39;s baseline; half of an odd side rounds towards the top and left, as on a VT340: a nine-pixel cell moves four pixels right, five left.</td></tr>
-<tr><td><code>T(B)</code> … <code>(E)</code></td><td>Save and restore the text controls (sixteen deep).</td></tr>
+<tr><td><code>T(B)</code> … <code>(E)</code></td><td>Save and restore the text controls (1,024 deep).</td></tr>
 <tr><td><code>T(W(…))</code></td><td>Temporary write controls.</td></tr>
 <tr><td><code>T(A0(L"…",R"…"))</code></td><td>Character set designators: accepted and ignored; set 0 is always the supplied font.</td></tr>
 </table>
@@ -252,8 +252,8 @@ nav { font-size: 0.95rem; color: var(--muted); }
 <tr><td>String</td><td class="n">1,024 bytes</td><td>Rest dropped</td></tr>
 <tr><td>Extent text</td><td class="n">64 bytes</td><td>Rest dropped</td></tr>
 <tr><td>Saved positions</td><td class="n">16</td><td>Error 7</td></tr>
-<tr><td>Saved text controls</td><td class="n">16</td><td>Save ignored</td></tr>
-<tr><td>Macrograph storage</td><td class="n">16,384 bytes in all</td><td>The definition is dropped</td></tr>
+<tr><td>Saved text controls</td><td class="n">1,024</td><td>Save ignored</td></tr>
+<tr><td>Macrograph storage</td><td class="n">1,048,576 bytes in all</td><td>The definition is dropped</td></tr>
 <tr><td>Macrograph nesting</td><td class="n">16</td><td>Invocation ignored</td></tr>
 <tr><td>Fill vertices</td><td class="n">4,096</td><td>Rest ignored</td></tr>
 <tr><td>Character cell side</td><td class="n">2,560 pixels</td><td>Clamped</td></tr>
@@ -283,7 +283,7 @@ nav { font-size: 0.95rem; color: var(--muted); }
 <tr><td>Macrograph report</td><td>Contents withheld unless allowed; printable characters only.</td></tr>
 <tr><td>8-bit controls</td><td>0x90 and 0x9C are ordinary bytes unless asked for.</td></tr>
 <tr><td>Fill vertices</td><td>4,096, where the VT340 keeps 256.</td></tr>
-<tr><td>Macrograph storage</td><td>16,384 bytes, where the VT340 has "at least 10,000".</td></tr>
+<tr><td>Macrograph storage</td><td>1,048,576 bytes, where the VT340 has "at least 10,000".</td></tr>
 <tr><td>Colour map</td><td>Colours are kept as whole percentages, not the VT340's sixteen levels a primary. The power-up values are the manual's table; a real VT340 reports slightly darker greys.</td></tr>
 <tr><td>Monochrome map</td><td>None: there is one map, as the manual says of the VT340.</td></tr>
 <tr><td>Text mixed with graphics</td><td>There is no text screen; only ReGIS is drawn.</td></tr>

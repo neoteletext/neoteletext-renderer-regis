@@ -38,11 +38,18 @@ pub const MAX_STRING_BYTES: usize = 1024;
 /// REQ-7743 item 4: manual chapter 4, and chapter 5's note: "The limit for
 /// unended, saved positions (including all save commands) is 16".
 pub const MAX_POSITION_STACK: usize = 16;
-/// Saved sets of text controls for `T(B)`.
-/// REQ-7743 item 2: a fixed stack of `SMALL_STACK_ENTRY_BYTES` (64-byte)
-/// entries, 1 KiB in [`INTERPRETER_HEAP_BYTES`]; manual chapter 7,
-/// "Temporary Text Control", gives no depth.
-pub const MAX_TEXT_STACK: usize = 16;
+/// Saved sets of text controls for `T(B)`; a `T(B)` past them saves
+/// nothing.
+/// REQ-7743 item 2: the stack's memory. Manual chapter 7, "Temporary Text
+/// Control", gives no depth, so it is set by memory alone (the limits
+/// audit's R-9, DEC-8338, 16 December 2026; 16 before): each entry is
+/// counted as an allocation of `SMALL_STACK_ENTRY_BYTES` (64 bytes) in
+/// [`INTERPRETER_HEAP_BYTES`], 96 bytes with the allocator's overhead, so
+/// 1,024 entries are 98,304 bytes an interpreter and 196,608 a terminal
+/// of two; a terminal whose stack is full held 49,228 bytes more than an
+/// empty one (`tests/held_measure.rs`, 16 December 2026). Saving and
+/// restoring cost the same at any depth.
+pub const MAX_TEXT_STACK: usize = 1024;
 
 /// Macrographs are named by the 26 letters (manual chapter 9).
 /// REQ-7743 item 4: manual chapter 9, the letters A to Z.
@@ -53,10 +60,23 @@ pub const MACROGRAPHS: usize = 26;
 pub const MAX_MACROGRAPH_DEPTH: usize = 16;
 /// Bytes of macrograph definitions held in all (the VT300 stores "at least
 /// 10,000").
-/// REQ-7743 item 2: the memory of the definitions, held four times in
-/// [`INTERPRETER_HEAP_BYTES`] and once more in [`MAX_HELD_BYTES`]; above
-/// the manual's "at least 10,000 bytes of macrograph data" (chapter 9).
-pub const MAX_MACROGRAPH_BYTES: usize = 16_384;
+/// REQ-7743 item 2: the memory of the definitions, counted four times in
+/// [`INTERPRETER_HEAP_BYTES`] and once more in [`MAX_HELD_BYTES`], nine
+/// times in all (9 MiB a terminal at most); above the manual's "at least
+/// 10,000 bytes of macrograph data" (chapter 9). 16,384 before 16
+/// December 2026, raised under DEC-8338 (the limits audit's R-2) to 1 MiB,
+/// the engine's `MAX_PICTURE_STREAM_BYTES`, the most a picture's stream is
+/// kept to, so that a picture's whole stream can be kept as macrographs,
+/// sized for machines with gigabytes of memory (DEC-8338 item 4): a terminal with
+/// every macrograph byte used, each called from the stream and from a
+/// painted drawing, held 3,804,138 bytes more than an empty one
+/// (1,704,768 once defined; `tests/held_measure.rs`, foundintelquiet4060,
+/// 16 December 2026), and [`MAX_HELD_BYTES`] rose from 24,263,764 to
+/// 33,750,996 bytes on a 64-bit target; a channel's decoder keeps four
+/// sub-pages' terminals, about 38 MB more at most. The time of reading them is paid as they are
+/// expanded ([`EXPANSION_COST`] a byte, from the drawing allowance), so a
+/// longer definition buys no more drawing than its bytes would.
+pub const MAX_MACROGRAPH_BYTES: usize = 1024 * 1024;
 
 /// Vertices one polygon fill keeps. The VT300 keeps 256; a circle drawn in
 /// one-degree steps needs 360, so this renderer keeps more.
@@ -470,15 +490,24 @@ pub const MAX_PAINT_RATE: u16 = 32_767;
 /// pixel against 3.1): 2.5 % of a tick of 1/60 second.
 pub const MAX_WATCHED_PAINTINGS: usize = 1024;
 /// Bytes of a stream a [`Replay`](crate::Replay) holds while it feeds
-/// them at a pace (DEC-7031 items 1 to 3): 256 KiB, the figure the NAPLPS
+/// them at a pace (DEC-7031 items 1 to 3): 8 MiB, the figure the NAPLPS
 /// renderer holds for a stream that is waiting, which a receiver linking
 /// both asserts equal. A push that would hold more ends the pacing and
 /// feeds everything at once, so a replay holds no more than this and
-/// lasts no longer than this many bytes take at its pace: 524,288 ticks
-/// at 30 bytes a second, the slowest line a page may state.
+/// lasts no longer than this many bytes take at its pace: 16,777,216
+/// ticks at 30 bytes a second, the slowest line a page may state.
 /// REQ-7743 item 2: memory held while pacing; past it the pacing ends and
-/// nothing is refused.
-pub const MAX_REPLAY_HELD_BYTES: usize = 262_144;
+/// nothing is refused. 256 KiB before 16 December 2026, never measured;
+/// raised under DEC-8338 (the limits audit's N-3) so that a picture's
+/// whole stream (the engine's `MAX_PICTURE_STREAM_BYTES`, 1 MiB) is paced
+/// whole with room over it, at the figure agreed with the NAPLPS
+/// renderer's under the owner's memory principle (DEC-8338 item 4): four
+/// replays at this cap, a channel's decoder's four sub-pages, made the process's
+/// resident size grow by 36,257,792 bytes, 33,554,432 of them the bytes
+/// held and the rest the terminals and screens made beside them
+/// (`tests/held_measure.rs`, foundintelquiet4060, 16 December 2026): a
+/// replay's vector grows by doubling to the cap and no further.
+pub const MAX_REPLAY_HELD_BYTES: usize = 8 * 1024 * 1024;
 
 /// The alphabet of the first of NeoTeletext's provided character sets:
 /// `T(A100)` selects set 0 and `T(A154)` set 54 (`docs/regis-v2.md`,
